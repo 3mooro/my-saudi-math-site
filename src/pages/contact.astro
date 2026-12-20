@@ -2,9 +2,14 @@
 import MainLayout from '../layouts/MainLayout.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import { TWITTER_LINK, INSTAGRAM_LINK, LINKEDIN_LINK } from '../consts';
+
+const breadcrumbs = [
+	{ name: 'الرئيسية', url: '/' },
+	{ name: 'اتصل بنا', url: '/contact' },
+];
 ---
 
-<MainLayout title="اتصل بنا | أكاديمية KSA" description="تواصل معنا للاستفسار عن الدورات والمراجعات النهائية. نحن هنا لدعم تفوقك الدراسي في أي وقت.">
+<MainLayout title="اتصل بنا | أكاديمية KSA" description="تواصل معنا للاستفسار عن الدورات والمراجعات النهائية. نحن هنا لدعم تفوقك الدراسي في أي وقت." breadcrumbs={breadcrumbs}>
 	<section class="py-24 relative overflow-hidden">
 		<!-- Background decorations -->
 		<div class="absolute top-0 left-0 w-full h-full -z-10 opacity-5">

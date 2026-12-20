@@ -1,0 +1,78 @@
+---
+import MainLayout from '../../../layouts/MainLayout.astro';
+import BlogListing from '../../../components/BlogListing.astro';
+import { fetchPaginatedBlogPosts } from '../../../lib/blog-data';
+import { env } from 'cloudflare:workers';
+
+const rawPage = Astro.params.page || '';
+if (rawPage === '1') {
+	return Astro.redirect('/blog', 301);
+}
+
+const isPositiveInt = /^[1-9]\d*$/.test(rawPage);
+const requestedPage = isPositiveInt ? parseInt(rawPage, 10) : 0;
+
+let result = {
+	posts: [] as any[],
+	totalPosts: 0,
+	totalPages: 1,
+	currentPage: requestedPage,
+	dbError: '',
+};
+
+let notFound = !isPositiveInt || requestedPage < 2;
+
+if (!notFound) {
+	result = await fetchPaginatedBlogPosts(env?.DB, requestedPage);
+	if (requestedPage > result.totalPages) {
+		notFound = true;
+	}
+}
+
+if (notFound) {
+	Astro.response.status = 404;
+}
+
+const prevUrl = requestedPage === 2 ? '/blog' : `/blog/page/${requestedPage - 1}`;
+const nextUrl = requestedPage < result.totalPages ? `/blog/page/${requestedPage + 1}` : undefined;
+const breadcrumbs = [
+	{ name: 'الرئيسية', url: '/' },
+	{ name: 'المقالات التعليمية', url: '/blog' },
+	{ name: `صفحة ${requestedPage}`, url: `/blog/page/${requestedPage}` },
+];
+---
+
+{notFound ? (
+	<MainLayout
+		title="الصفحة غير موجودة | أكاديمية KSA"
+		description="الصفحة المطلوبة في أرشيف المقالات غير موجودة. تصفح أحدث المقالات التعليمية في أكاديمية KSA."
+		noindex={true}
+	>
+		<section class="min-h-[65vh] flex items-center justify-center py-24">
+			<div class="container mx-auto px-4 text-center space-y-6 max-w-xl">
+				<h1 class="text-5xl md:text-7xl font-black font-cairo text-primary">404</h1>
+				<p class="text-xl text-muted-foreground font-bold">عذراً، صفحة المقالات المطلوبة غير موجودة.</p>
+				<a href="/blog" class="inline-flex items-center justify-center h-14 px-10 rounded-full bg-primary text-white font-black font-cairo shadow-lg">
+					العودة إلى المقالات التعليمية
+				</a>
+			</div>
+		</section>
+	</MainLayout>
+) : (
+	<MainLayout
+		title={`المقالات التعليمية وشروحات المناهج السعودية – صفحة ${requestedPage} | أكاديمية KSA`}
+		description={`تصفح الصفحة ${requestedPage} من المقالات التعليمية وشروحات المناهج السعودية وخطط القدرات والتحصيلي في أكاديمية KSA.`}
+		canonicalPath={`/blog/page/${requestedPage}`}
+		prevUrl={prevUrl}
+		nextUrl={nextUrl}
+		breadcrumbs={breadcrumbs}
+	>
+		<BlogListing
+			posts={result.posts}
+			currentPage={result.currentPage}
+			totalPages={result.totalPages}
+			totalPosts={result.totalPosts}
+			dbError={result.dbError}
+		/>
+	</MainLayout>
+)}

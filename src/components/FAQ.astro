@@ -5,25 +5,11 @@ const allFaqs = await getCollection('faq');
 const faqs = allFaqs
 	.map(f => f.data)
 	.sort((a, b) => a.order - b.order);
-
-// FAQ Schema for SEO
-const faqSchema = {
-	"@context": "https://schema.org",
-	"@type": "FAQPage",
-	"mainEntity": faqs.map(faq => ({
-		"@type": "Question",
-		"name": faq.question,
-		"acceptedAnswer": {
-			"@type": "Answer",
-			"text": faq.answer
-		}
-	}))
-};
+// Note: FAQPage JSON-LD is passed via MainLayout's faqList prop so BaseHead
+// emits a single consolidated @graph script block per page.
 ---
 
 <section class="py-24 bg-background relative overflow-hidden">
-	<script type="application/ld+json" set:html={JSON.stringify(faqSchema)} />
-	
 	<div class="container mx-auto px-4">
 		<div class="text-center max-w-3xl mx-auto mb-16 space-y-4">
 			<h2 class="text-3xl md:text-5xl font-cairo font-bold tracking-tight">الأسئلة الشائعة</h2>
@@ -31,13 +17,13 @@ const faqSchema = {
 		</div>
 
 		<div class="max-w-3xl mx-auto space-y-4">
-			{faqs.map((faq, index) => (
+			{faqs.map((faq) => (
 				<div class="group border rounded-2xl bg-card transition-all hover:border-primary/30 shadow-sm">
 					<details class="p-6 cursor-pointer">
 						<summary class="list-none flex items-center justify-between font-bold font-cairo text-lg md:text-xl">
 							{faq.question}
 							<span class="text-primary transition-transform group-open:rotate-180">
-								<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+								<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
 							</span>
 						</summary>
 						<div class="mt-4 text-muted-foreground leading-relaxed font-cairo border-t pt-4">

@@ -2,60 +2,70 @@
 import BaseHead from '../components/BaseHead.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
-import { SITE_TITLE, SITE_DESCRIPTION, } from '../consts';
+import { SITE_TITLE, SITE_DESCRIPTION } from '../consts';
 
 interface Props {
 	title?: string;
 	description?: string;
 	image?: any;
 	type?: 'website' | 'article' | 'course';
+	canonicalPath?: string;
+	noindex?: boolean;
+	articleHeadline?: string;
 	articleDate?: Date;
+	articleModifiedDate?: Date;
 	author?: string;
 	keywords?: string;
 	breadcrumbs?: { name: string; url: string }[];
 	faqList?: { question: string; answer: string }[];
 	courseInstructor?: string;
 	coursePrice?: number;
+	prevUrl?: string;
+	nextUrl?: string;
 }
 
-const { 
-	title = SITE_TITLE, 
+const {
+	title = SITE_TITLE,
 	description = SITE_DESCRIPTION,
 	image,
 	type,
+	canonicalPath,
+	noindex,
+	articleHeadline,
 	articleDate,
+	articleModifiedDate,
 	author,
 	keywords,
 	breadcrumbs,
 	faqList,
 	courseInstructor,
-	coursePrice
+	coursePrice,
+	prevUrl,
+	nextUrl,
 } = Astro.props;
 ---
 
 <!doctype html>
 <html lang="ar" dir="rtl" class="scroll-smooth">
 	<head>
-		<script is:inline>
-			try { var __sv = localStorage.getItem('ksa_variant'); if (__sv === 'ae' || __sv === 'sa') document.documentElement.setAttribute('data-variant', __sv); } catch (e) {}
-		</script>
-		<style is:inline>
-			html[data-variant="ae"] .sa-only { display: none !important; }
-			html[data-variant="sa"] .ae-only { display: none !important; }
-			html[data-variant="ae"] .ae-only { display: block !important; }
-		</style>
-		<BaseHead 
-			title={title} 
-			description={description} 
+		<BaseHead
+			title={title}
+			description={description}
 			image={image}
 			type={type}
+			canonicalPath={canonicalPath}
+			noindex={noindex}
+			articleHeadline={articleHeadline}
 			articleDate={articleDate}
+			articleModifiedDate={articleModifiedDate}
 			author={author}
 			keywords={keywords}
 			breadcrumbs={breadcrumbs}
 			faqList={faqList}
 			courseInstructor={courseInstructor}
 			coursePrice={coursePrice}
+			prevUrl={prevUrl}
+			nextUrl={nextUrl}
 		/>
 		<slot name="head" />
 		<script is:inline>
@@ -76,29 +86,29 @@ const {
 			<slot />
 		</main>
 		<Footer />
-		
+
 		<!-- WhatsApp CTA -->
-		<a href={`https://wa.me/${Astro.locals.whatsapp}?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D8%8C%20%D8%A3%D8%B1%D9%8A%D8%AF%20%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%83%D9%88%D8%B1%D8%B3%D8%A7%D8%AA`} class="fixed bottom-8 left-8 z-50 group flex items-center gap-3" target="_blank" rel="noopener noreferrer">
+		<a href={`https://wa.me/${Astro.locals.whatsapp}?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D8%8C%20%D8%A3%D8%B1%D9%8A%D8%AF%20%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%83%D9%88%D8%B1%D8%B3%D8%A7%D8%AA`} class="fixed bottom-8 left-8 z-50 group flex items-center gap-3" target="_blank" rel="noopener noreferrer" aria-label="تواصل عبر واتساب">
 			<span class="bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 px-4 py-2 rounded-full text-sm font-bold shadow-lg opacity-0 translate-x-4 group-hover:opacity-100 group-hover:translate-x-0 transition-all pointer-events-none">
 				ابدأ الآن
 			</span>
 			<div class="relative">
 				<div class="absolute -inset-1 bg-gradient-to-r from-primary to-secondary rounded-full blur opacity-40 group-hover:opacity-100 transition duration-300"></div>
 				<div class="relative bg-white dark:bg-zinc-900 text-primary p-4 rounded-full shadow-2xl flex items-center justify-center transition-transform hover:scale-110">
-					<svg viewBox="0 0 32 32" class="w-8 h-8 fill-current"><path d="M16 0c-8.837 0-16 7.163-16 16 0 2.825 0.737 5.48 2.025 7.787l-2.025 7.213 7.412-1.945c2.25 1.25 4.837 1.945 7.587 1.945 8.837 0 16-7.163 16-16s-7.163-16-16-16zM16 29.333c-2.45 0-4.75-0.65-6.737-1.787l-0.487-0.275-4.412 1.162 1.187-4.225-0.312-0.5c-1.287-2.05-1.963-4.425-1.963-6.913 0-7.363 5.987-13.35 13.35-13.35s13.35 5.987 13.35 13.35-5.987 13.35-13.35 13.35zM22.512 18.912c-0.362-0.187-2.125-1.050-2.45-1.175s-0.562-0.187-0.8 0.187c-0.237 0.362-0.925 1.175-1.137 1.412s-0.425 0.262-0.787 0.075c-0.362-0.187-1.537-0.562-2.925-1.8c-1.075-0.962-1.812-2.15-2.025-2.512s-0.025-0.562 0.162-0.737c0.162-0.162 0.362-0.425 0.537-0.637s0.237-0.362 0.362-0.6c0.125-0.237 0.062-0.45-0.037-0.637s-0.8-1.925-1.1-2.65c-0.287-0.712-0.587-0.612-0.8-0.625s-0.425-0.012-0.662-0.012-0.612 0.087-0.937 0.437c-0.325 0.35-1.237 1.212-1.237 2.95s1.262 3.412 1.437 3.65c0.187 0.237 2.487 3.8 6.025 5.337 0.837 0.362 1.5 0.587 2.012 0.75 0.85 0.262 1.612 0.225 2.225 0.137 0.675-0.1 2.125-0.862 2.425-1.7s0.3-1.562 0.212-1.7c-0.1-0.137-0.35-0.225-0.712-0.412z"></path></svg>
+					<svg viewBox="0 0 32 32" class="w-8 h-8 fill-current" aria-hidden="true"><path d="M16 0c-8.837 0-16 7.163-16 16 0 2.825 0.737 5.48 2.025 7.787l-2.025 7.213 7.412-1.945c2.25 1.25 4.837 1.945 7.587 1.945 8.837 0 16-7.163 16-16s-7.163-16-16-16zM16 29.333c-2.45 0-4.75-0.65-6.737-1.787l-0.487-0.275-4.412 1.162 1.187-4.225-0.312-0.5c-1.287-2.05-1.963-4.425-1.963-6.913 0-7.363 5.987-13.35 13.35-13.35s13.35 5.987 13.35 13.35-5.987 13.35-13.35 13.35zM22.512 18.912c-0.362-0.187-2.125-1.050-2.45-1.175s-0.562-0.187-0.8 0.187c-0.237 0.362-0.925 1.175-1.137 1.412s-0.425 0.262-0.787 0.075c-0.362-0.187-1.537-0.562-2.925-1.8c-1.075-0.962-1.812-2.15-2.025-2.512s-0.025-0.562 0.162-0.737c0.162-0.162 0.362-0.425 0.537-0.637s0.237-0.362 0.362-0.6c0.125-0.237 0.062-0.45-0.037-0.637s-0.8-1.925-1.1-2.65c-0.287-0.712-0.587-0.612-0.8-0.625s-0.425-0.012-0.662-0.012-0.612 0.087-0.937 0.437c-0.325 0.35-1.237 1.212-1.237 2.95s1.262 3.412 1.437 3.65c0.187 0.237 2.487 3.8 6.025 5.337 0.837 0.362 1.5 0.587 2.012 0.75 0.85 0.262 1.612 0.225 2.225 0.137 0.675-0.1 2.125-0.862 2.425-1.7s0.3-1.562 0.212-1.7c-0.1-0.137-0.35-0.225-0.712-0.412z"></path></svg>
 				</div>
 			</div>
 		</a>
 
 		<!-- Scroll to Top -->
 		<button id="scrollToTopBtn" class="fixed bottom-28 left-8 z-50 p-3 bg-muted/80 backdrop-blur text-foreground rounded-full shadow-lg opacity-0 pointer-events-none transition-all hover:bg-muted hover:scale-110" aria-label="العودة للأعلى">
-			<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+			<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
 		</button>
 
 		<script>
 			// Scroll to top functionality
 			const scrollToTopBtn = document.getElementById('scrollToTopBtn');
-			
+
 			window.addEventListener('scroll', () => {
 				if (window.scrollY > 300) {
 					scrollToTopBtn?.classList.remove('opacity-0', 'pointer-events-none');
@@ -144,7 +154,7 @@ const {
 				// Track WhatsApp Clicks via Event Delegation
 				document.addEventListener('click', (e) => {
 					// صفحات المقالات لها مستمع خاص بها يرسل الـ slug (ونفس الطلب يزيد العدّاد العام)، فلا نرسل مرة ثانية هنا
-					if (/^\/blog\/.+/.test(window.location.pathname)) return;
+					if (/^\/blog\/(?!page\/).+/.test(window.location.pathname)) return;
 					const target = e.target as HTMLElement;
 					const link = target.closest('a');
 					if (link && (link.href.includes('wa.me') || link.href.includes('whatsapp.com'))) {
@@ -155,13 +165,8 @@ const {
 		</script>
 
 		<script is:inline>
-			// Currency + site variant by visitor country.
-			// Currency: UAE visitors see AED (same numerals), everyone else SAR.
-			// Variant: UAE visitors get the Emirati version of the site — neutral academy
-			// name, UAE homepage, UAE articles only, no Saudi-specific sections or pages.
-			// A manual currency choice also picks the variant (AED = Emirati, SAR = Saudi) and is saved.
+			// Currency preference (SAR default, AED for UAE visitors or manual toggle) + GA4 WhatsApp click tracking
 			(function () {
-				// GA4 conversion event (fires only when GA is configured via PUBLIC_GA_ID)
 				document.addEventListener('click', function (e) {
 					var t = e.target;
 					var a = t && t.closest ? t.closest('a[href*="wa.me"], a[href*="whatsapp.com"]') : null;
@@ -169,9 +174,8 @@ const {
 						try { window.gtag('event', 'whatsapp_click', { page_path: window.location.pathname }); } catch (err) {}
 					}
 				});
+
 				var LABELS = { SAR: '\u0631.\u0633', AED: '\u062f.\u0625' };
-				var AE_BRAND = 'أكاديمية الدروس الخصوصية';
-				var SA_BRAND = 'أكاديمية KSA';
 				function applyCurrency(cur) {
 					if (!LABELS[cur]) cur = 'SAR';
 					document.querySelectorAll('[data-currency-label]').forEach(function (el) {
@@ -186,72 +190,25 @@ const {
 					});
 					document.documentElement.setAttribute('data-currency', cur);
 				}
-				function replaceBrandIn(root) {
-					if (!root) return;
-					var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-					var nodes = [];
-					while (walker.nextNode()) nodes.push(walker.currentNode);
-					nodes.forEach(function (n) {
-						if (n.nodeValue && n.nodeValue.indexOf(SA_BRAND) !== -1) {
-							n.nodeValue = n.nodeValue.split(SA_BRAND).join(AE_BRAND);
-						}
-					});
-				}
-				function applyVariant(variant) {
-					document.documentElement.setAttribute('data-variant', variant);
-					var pth = window.location.pathname;
-					if (pth === '/blog' || pth === '/blog/') {
-						document.querySelectorAll('.post-card').forEach(function (card) {
-							var link = card.querySelector('a[href^="/blog/"]');
-							if (!link) return;
-							var isUae = link.getAttribute('href').indexOf('/blog/uae-') === 0;
-							if (variant === 'ae' && !isUae) card.style.display = 'none';
-							if (variant === 'sa' && isUae) card.style.display = 'none';
-						});
-					}
-					if (variant !== 'ae') return;
-					var path = window.location.pathname;
-					if (path.indexOf('/courses') === 0 || path === '/about' || path === '/about/' || path === '/contact' || path === '/contact/') {
-						window.location.replace('/');
-						return;
-					}
-					if (document.title) {
-						document.title = document.title.split(SA_BRAND).join(AE_BRAND).split(' – قدرات وتحصيلي وجميع المراحل').join(' – جميع المراحل').split('للمنهج السعودي').join('للمنهاج الإماراتي').split('المناهج السعودية').join('المناهج الإماراتية').split('المنهج السعودي').join('المنهاج الإماراتي');
-					}
-					replaceBrandIn(document.querySelector('header'));
-					replaceBrandIn(document.querySelector('footer'));
-					document.querySelectorAll('.sa-only').forEach(function (el) { el.style.display = 'none'; });
-					document.querySelectorAll('.ae-only').forEach(function (el) { el.style.display = ''; });
-					document.querySelectorAll('header a, footer a').forEach(function (a) {
-						if (a.textContent && a.textContent.indexOf('القدرات والتحصيلي') !== -1) a.style.display = 'none';
-					});
-					if (path === '/blog' || path === '/blog/') {
-						document.querySelectorAll('.post-card').forEach(function (card) {
-							var link = card.querySelector('a[href^="/blog/"]');
-							if (link && link.getAttribute('href').indexOf('/blog/uae-') !== 0) card.style.display = 'none';
-						});
-					}
-				}
-				function applyAll(cur, variant) { applyCurrency(cur); applyVariant(variant); }
+
 				document.addEventListener('click', function (e) {
-					var btn = e.target.closest('[data-currency-set]');
+					var btn = e.target && e.target.closest ? e.target.closest('[data-currency-set]') : null;
 					if (!btn) return;
 					var cur = btn.getAttribute('data-currency-set');
-					var variant = cur === 'AED' ? 'ae' : 'sa';
-					try { localStorage.setItem('ksa_currency', cur); localStorage.setItem('ksa_variant', variant); } catch (err) {}
-					window.location.reload();
+					try { localStorage.setItem('ksa_currency', cur); } catch (err) {}
+					applyCurrency(cur);
 				});
-				var savedCur = null, savedVariant = null;
-				try { savedCur = localStorage.getItem('ksa_currency'); savedVariant = localStorage.getItem('ksa_variant'); } catch (err) {}
-				if (savedCur === 'AED' || savedCur === 'SAR' || savedVariant === 'ae' || savedVariant === 'sa') {
-					var cur = (savedCur === 'AED' || savedCur === 'SAR') ? savedCur : (savedVariant === 'ae' ? 'AED' : 'SAR');
-					var variant = (savedVariant === 'ae' || savedVariant === 'sa') ? savedVariant : (cur === 'AED' ? 'ae' : 'sa');
-					applyAll(cur, variant);
+
+				var savedCur = null;
+				try { savedCur = localStorage.getItem('ksa_currency'); } catch (err) {}
+				if (savedCur === 'AED' || savedCur === 'SAR') {
+					applyCurrency(savedCur);
 				} else {
+					applyCurrency('SAR');
 					fetch('/api/geo')
 						.then(function (r) { return r.json(); })
-						.then(function (d) { var ae = d && d.country === 'AE'; applyAll(ae ? 'AED' : 'SAR', ae ? 'ae' : 'sa'); })
-						.catch(function () { applyAll('SAR', 'sa'); });
+						.then(function (d) { if (d && d.country === 'AE') applyCurrency('AED'); })
+						.catch(function () {});
 				}
 			})();
 		</script>

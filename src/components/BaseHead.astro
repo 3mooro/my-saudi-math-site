@@ -2,6 +2,7 @@
 import '../styles/global.css';
 import type { ImageMetadata } from 'astro';
 import { SITE_TITLE, SITE_DESCRIPTION } from '../consts';
+import { SITE_URL, buildCanonicalUrl } from '../lib/seo-overrides';
 import { Font } from 'astro:assets';
 
 interface BreadcrumbItem {
@@ -19,54 +20,71 @@ interface Props {
 	description: string;
 	image?: string | ImageMetadata;
 	type?: 'website' | 'article' | 'course';
+	canonicalPath?: string;
+	noindex?: boolean;
+	articleHeadline?: string;
 	articleDate?: Date;
+	articleModifiedDate?: Date;
 	author?: string;
 	keywords?: string;
 	breadcrumbs?: BreadcrumbItem[];
 	faqList?: FAQItem[];
 	courseInstructor?: string;
 	coursePrice?: number;
+	prevUrl?: string;
+	nextUrl?: string;
 }
 
-const canonicalURL = new URL(Astro.url.pathname, Astro.site);
-
-const { 
-	title, 
-	description, 
+const {
+	title,
+	description,
 	image = '/og-image.jpg',
 	type = 'website',
+	canonicalPath,
+	noindex = false,
+	articleHeadline,
 	articleDate,
+	articleModifiedDate,
 	author = 'أكاديمية KSA',
 	keywords = 'المناهج السعودية, منصة تعليمية سعودية, دروس خصوصية اونلاين, مدرس خصوصي المنهج السعودي, اختبار القدرات, تجميعات قدرات, التحصيلي, رياضيات المنهج السعودي, فيزياء, كيمياء, لغتي, مراجعات واختبارات, أكاديمية KSA, حصة تجريبية, معلمين خصوصيين',
 	breadcrumbs,
 	faqList,
 	courseInstructor = 'أكاديمية KSA',
-	coursePrice
+	coursePrice,
+	prevUrl,
+	nextUrl,
 } = Astro.props;
 
-// Optional analytics hooks — set PUBLIC_GSC_VERIFICATION and/or PUBLIC_GA_ID
-// as environment variables in Cloudflare Pages to activate (added 2026-11-02).
-// GA4 Measurement ID provided by the owner 2026-11-18; the env var still overrides.
+const siteBase = (Astro.site ? String(Astro.site) : SITE_URL).replace(/\/+$/, '');
+const canonicalHref = buildCanonicalUrl(canonicalPath ?? Astro.url.pathname, siteBase);
+const resolvedPrevHref = prevUrl ? buildCanonicalUrl(prevUrl, siteBase) : undefined;
+const resolvedNextHref = nextUrl ? buildCanonicalUrl(nextUrl, siteBase) : undefined;
+
 const GSC_VERIFICATION = import.meta.env.PUBLIC_GSC_VERIFICATION;
 const GA_ID = import.meta.env.PUBLIC_GA_ID || 'G-TDNT2437F5';
 
-// Handle image URL resolution.
-// SEO fix (2026-11-02): never use a data: URI (blog images stored as base64 in
-// D1) as the og:image — social crawlers cannot read it. Fall back to the
-// site-wide OG image instead; pages pass the /api/blog-image/<slug> URL.
+// Never use a data: URI (base64 blog image) as og:image; pages pass /api/blog-image/<slug>.
 const resolvedImageSrc = typeof image === 'string' ? image : image?.src;
 const safeImageSrc = resolvedImageSrc && !resolvedImageSrc.startsWith('data:') ? resolvedImageSrc : '/og-image.jpg';
-const imageURL = new URL(safeImageSrc, Astro.url);
+const imageURL = new URL(safeImageSrc, `${siteBase}/`);
 
-// JSON-LD Schema Graph Generation
-const schemaGraph: any[] = [
+const orgId = `${siteBase}/#organization`;
+const websiteId = `${siteBase}/#website`;
+
+// Single consolidated JSON-LD @graph (no duplicate Article, BreadcrumbList, or FAQPage blocks)
+const schemaGraph: Record<string, any>[] = [
 	{
 		"@type": "EducationalOrganization",
-		"@id": `${Astro.site}#organization`,
+		"@id": orgId,
 		"name": "أكاديمية KSA التعليمية",
-		"alternateName": "KSA Academy",
-		"url": String(Astro.site),
-		"logo": new URL('/favicon.svg', Astro.site).href,
+		"alternateName": ["أكاديمية KSA", "KSA Academy"],
+		"url": `${siteBase}/`,
+		"logo": {
+			"@type": "ImageObject",
+			"url": `${siteBase}/og-image.jpg`,
+			"width": 1200,
+			"height": 630,
+		},
 		"description": "المنصة التعليمية الرائدة في المملكة العربية السعودية لشرح المناهج الدراسية، تأسيس القدرات والتحصيلي، والدروس الخصوصية المباشرة لجميع المراحل.",
 		"sameAs": [
 			"https://twitter.com/ksaacademy",
@@ -79,49 +97,56 @@ const schemaGraph: any[] = [
 	},
 	{
 		"@type": "WebSite",
-		"@id": `${Astro.site}#website`,
-		"url": String(Astro.site),
+		"@id": websiteId,
+		"url": `${siteBase}/`,
 		"name": SITE_TITLE,
 		"description": SITE_DESCRIPTION,
 		"publisher": {
-			"@id": `${Astro.site}#organization`
+			"@id": orgId
 		},
 		"inLanguage": "ar-SA"
 	}
 ];
 
 if (type === 'article') {
+	const isOrgAuthor = !author || author === 'أكاديمية KSA' || author.includes('أكاديمية');
+	const pubIso = articleDate && !isNaN(articleDate.getTime()) ? articleDate.toISOString() : undefined;
+	const modIso = articleModifiedDate && !isNaN(articleModifiedDate.getTime()) ? articleModifiedDate.toISOString() : pubIso;
+
 	schemaGraph.push({
 		"@type": "Article",
-		"@id": `${canonicalURL.href}#article`,
+		"@id": `${canonicalHref}#article`,
 		"isPartOf": {
-			"@id": `${Astro.site}#website`
+			"@id": websiteId
 		},
-		"headline": title,
+		"mainEntityOfPage": {
+			"@type": "WebPage",
+			"@id": canonicalHref
+		},
+		"headline": articleHeadline || title,
 		"description": description,
-		"url": canonicalURL.href,
-		"image": imageURL.href,
-		"datePublished": articleDate ? articleDate.toISOString() : undefined,
-		"dateModified": articleDate ? articleDate.toISOString() : undefined,
-		"author": {
-			"@type": "Person",
-			"name": author
-		},
+		"url": canonicalHref,
+		"image": [imageURL.href],
+		...(pubIso ? { "datePublished": pubIso } : {}),
+		...(modIso ? { "dateModified": modIso } : {}),
+		"author": isOrgAuthor
+			? { "@id": orgId }
+			: { "@type": "Person", "name": author },
 		"publisher": {
-			"@id": `${Astro.site}#organization`
+			"@id": orgId
 		},
 		"inLanguage": "ar-SA"
 	});
 } else if (type === 'course') {
 	schemaGraph.push({
 		"@type": "Course",
-		"@id": `${canonicalURL.href}#course`,
+		"@id": `${canonicalHref}#course`,
 		"name": title,
 		"description": description,
-		"url": canonicalURL.href,
+		"url": canonicalHref,
 		"image": imageURL.href,
 		"provider": {
-			"@id": `${Astro.site}#organization`
+			"@id": orgId
 		},
 		"instructor": {
 			"@type": "Person",
@@ -139,32 +164,32 @@ if (type === 'article') {
 				"price": coursePrice,
 				"priceCurrency": "SAR",
 				"availability": "https://schema.org/InStock",
-				"url": canonicalURL.href
+				"url": canonicalHref
 			}
 		} : {}),
 		"inLanguage": "ar-SA"
 	});
 }
 
-// Add BreadcrumbList schema if provided
 if (breadcrumbs && breadcrumbs.length > 0) {
 	schemaGraph.push({
 		"@type": "BreadcrumbList",
-		"@id": `${canonicalURL.href}#breadcrumb`,
+		"@id": `${canonicalHref}#breadcrumb`,
 		"itemListElement": breadcrumbs.map((item, index) => ({
 			"@type": "ListItem",
 			"position": index + 1,
 			"name": item.name,
-			"item": item.url.startsWith('http') ? item.url : new URL(item.url, Astro.site).href
+			"item": item.url.startsWith('http')
+				? buildCanonicalUrl(new URL(item.url).pathname, siteBase)
+				: buildCanonicalUrl(item.url, siteBase)
 		}))
 	});
 }
 
-// Add FAQPage schema if provided
 if (faqList && faqList.length > 0) {
 	schemaGraph.push({
 		"@type": "FAQPage",
-		"@id": `${canonicalURL.href}#faq`,
+		"@id": `${canonicalHref}#faq`,
 		"mainEntity": faqList.map((faq) => ({
 			"@type": "Question",
 			"name": faq.question,
@@ -176,10 +201,10 @@ if (faqList && faqList.length > 0) {
 	});
 }
 
-const finalSchema = {
+const finalSchemaJson = JSON.stringify({
 	"@context": "https://schema.org",
 	"@graph": schemaGraph
-};
+}).replace(/</g, '\\u003c');
 ---
 
 <!-- Global Metadata -->
@@ -192,7 +217,7 @@ const finalSchema = {
 	rel="alternate"
 	type="application/rss+xml"
 	title={SITE_TITLE}
-	href={new URL('rss.xml', Astro.site)}
+	href={`${siteBase}/rss.xml`}
 />
 <meta name="generator" content={Astro.generator} />
 {GSC_VERIFICATION && <meta name="google-site-verification" content={GSC_VERIFICATION} />}
@@ -211,8 +236,10 @@ const finalSchema = {
 <Font cssVariable="--font-cairo" preload />
 <Font cssVariable="--font-tajawal" preload />
 
-<!-- Canonical URL -->
-<link rel="canonical" href={canonicalURL} />
+<!-- Canonical & Pagination Links -->
+<link rel="canonical" href={canonicalHref} />
+{resolvedPrevHref && <link rel="prev" href={resolvedPrevHref} />}
+{resolvedNextHref && <link rel="next" href={resolvedNextHref} />}
 
 <!-- Primary Meta Tags -->
 <title>{title}</title>
@@ -220,46 +247,55 @@ const finalSchema = {
 <meta name="description" content={description} />
 <meta name="keywords" content={keywords} />
 <meta name="author" content={author} />
-<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+<meta
+	name="robots"
+	content={noindex
+		? 'noindex, follow'
+		: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'}
+/>
 
 <!-- Open Graph / Facebook -->
 <meta property="og:type" content={type === 'article' ? 'article' : 'website'} />
-<meta property="og:url" content={canonicalURL.href} />
+<meta property="og:url" content={canonicalHref} />
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
 <meta property="og:image" content={imageURL.href} />
 <meta property="og:locale" content="ar_SA" />
 <meta property="og:site_name" content="أكاديمية KSA" />
-{type === 'article' && articleDate && (
-	<meta property="article:published_time" content={articleDate.toISOString()} />
-	<meta property="article:author" content={author} />
+{type === 'article' && articleDate && !isNaN(articleDate.getTime()) && (
+	<>
+		<meta property="article:published_time" content={articleDate.toISOString()} />
+		<meta property="article:author" content={author} />
+	</>
+)}
+{type === 'article' && articleModifiedDate && !isNaN(articleModifiedDate.getTime()) && (
+	<meta property="article:modified_time" content={articleModifiedDate.toISOString()} />
 )}
 
 <!-- Twitter -->
-<meta property="twitter:card" content="summary_large_image" />
-<meta property="twitter:url" content={canonicalURL.href} />
-<meta property="twitter:title" content={title} />
-<meta property="twitter:description" content={description} />
-<meta property="twitter:image" content={imageURL.href} />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:url" content={canonicalHref} />
+<meta name="twitter:title" content={title} />
+<meta name="twitter:description" content={description} />
+<meta name="twitter:image" content={imageURL.href} />
 
-<!-- JSON-LD Structured Data for SEO -->
-<script type="application/ld+json" set:html={JSON.stringify(finalSchema)} />
+<!-- Single Consolidated JSON-LD Structured Data Graph -->
+<script type="application/ld+json" set:html={finalSchemaJson} />
 
 <!-- OneSignal Push Notifications -->
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <script>
-  // Get external ID from cookies (client-side approach to avoid SSR caching issues if any)
   const getCookie = (name) => {
     const value = `; ${document.cookie}`;
     const parts = value.split(`; ${name}=`);
     if (parts.length === 2) return parts.pop().split(';').shift();
     return null;
   };
-  
+
   const studentAuth = getCookie('student_auth');
   const teacherAuth = getCookie('teacher_auth');
   let externalId = null;
-  
+
   if (teacherAuth) {
     externalId = `teacher_${teacherAuth}`;
   } else if (studentAuth) {
@@ -271,7 +307,7 @@ const finalSchema = {
     await OneSignal.init({
       appId: "d6d3c46f-3d7f-4f60-a826-2184d73cc8d3",
     });
-    
+
     if (externalId) {
       OneSignal.login(externalId);
     } else {

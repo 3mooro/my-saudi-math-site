@@ -8,25 +8,28 @@ import { marked } from 'marked';
 const { slug } = Astro.params;
 const db = env.DB;
 
-let courseRaw;
+let courseRaw: any = null;
 try {
-  courseRaw = await db.prepare("SELECT * FROM courses WHERE slug = ?").bind(slug).first();
+  if (db && slug) {
+    courseRaw = await db.prepare("SELECT * FROM courses WHERE slug = ? COLLATE NOCASE").bind(slug).first();
+  }
 } catch (e) {
   console.error("D1 Fetch Error:", e);
 }
 
 if (!courseRaw) {
-  return Astro.redirect('/404');
+  Astro.response.status = 404;
 }
 
-const title = courseRaw.title;
-const instructor = courseRaw.instructor;
-const rating = courseRaw.rating;
-const image = courseRaw.image;
-const tag = courseRaw.tag;
-const packages = courseRaw.packages ? JSON.parse(courseRaw.packages) : [];
-const syllabus = courseRaw.syllabus ? JSON.parse(courseRaw.syllabus) : [];
-const contentHtml = marked.parse(courseRaw.body || '');
+const canonicalSlug = courseRaw ? String(courseRaw.slug).toLowerCase() : String(slug || '').toLowerCase();
+const title = courseRaw?.title || 'الدورة غير موجودة';
+const instructor = courseRaw?.instructor || 'أكاديمية KSA';
+const rating = courseRaw?.rating || 5;
+const image = courseRaw?.image || '/og-image.jpg';
+const tag = courseRaw?.tag || '';
+const packages = courseRaw?.packages ? JSON.parse(courseRaw.packages) : [];
+const syllabus = courseRaw?.syllabus ? JSON.parse(courseRaw.syllabus) : [];
+const contentHtml = courseRaw ? await marked.parse(courseRaw.body || '') : '';
 // SEO (2026-11-02): cheapest per-session price, used in the meta description
 // and the Course schema Offer so the price shows in search results.
 const sessionPrices = packages
@@ -35,14 +38,30 @@ const sessionPrices = packages
 const minSessionPrice = sessionPrices.length ? Math.min(...sessionPrices) : undefined;
 const breadcrumbsData = [
   { name: 'الرئيسية', url: '/' },
-  { name: 'الدورات والباقات التعليمية', url: '/courses' },
-  { name: title, url: `/courses/${slug}` }
+  { name: 'الدورات التعليمية', url: '/courses' },
+  { name: title, url: `/courses/${canonicalSlug}` }
 ];
 ---
 
+{!courseRaw ? (
+<MainLayout
+	title="الدورة غير موجودة | أكاديمية KSA"
+	description="عذراً، الدورة المطلوبة غير موجودة. تصفح جميع دورات أكاديمية KSA للمناهج السعودية."
+	noindex={true}
+>
+	<section class="min-h-[65vh] flex items-center justify-center py-24">
+		<div class="container mx-auto px-4 text-center space-y-6 max-w-xl">
+			<h1 class="text-5xl md:text-7xl font-black font-cairo text-primary">404</h1>
+			<p class="text-xl text-muted-foreground font-bold">عذراً، هذه الدورة غير موجودة.</p>
+			<a href="/courses" class="inline-flex items-center justify-center h-14 px-10 rounded-full bg-primary text-white font-black font-cairo shadow-lg">عرض جميع الدورات</a>
+		</div>
+	</section>
+</MainLayout>
+) : (
 <MainLayout
 	title={`${title} | دروس خصوصية أونلاين – شرح المنهج السعودي | أكاديمية KSA`}
 	description={`دروس ${title} خصوصية أونلاين مع ${instructor}: شرح تفاعلي مباشر للمنهج السعودي ومتابعة مستمرة وتدريب على الاختبارات${minSessionPrice ? `. باقات تبدأ من ${minSessionPrice} ر.س للحصة` : ''}. احجز حصتك التجريبية الآن.`}
+	canonicalPath={`/courses/${canonicalSlug}`}
 	image={image}
 	type="course"
 	courseInstructor={instructor}
@@ -51,7 +70,7 @@ const breadcrumbsData = [
 >
 	<section class="py-12 md:py-24 bg-background">
 		<div class="container mx-auto px-4">
-			<Breadcrumbs items={[{ label: 'الباقات التعليمية', href: '/#courses' }, { label: title }]} />
+			<Breadcrumbs items={[{ label: 'الدورات التعليمية', href: '/courses' }, { label: title }]} />
 			
 			<div class="grid grid-cols-1 lg:grid-cols-3 gap-16">
 				
@@ -216,6 +235,7 @@ const breadcrumbsData = [
 		</div>
 	</section>
 </MainLayout>
+)}
 
 <style>
 	summary::-webkit-details-marker {

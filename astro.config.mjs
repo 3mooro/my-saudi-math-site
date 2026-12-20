@@ -9,6 +9,9 @@ export default defineConfig({
   // رابط موقعك الرسمي
   site: 'https://ksaacademy.online',
 
+  // SEO: enforce NO trailing slash on non-root URLs site-wide (paired with 301 in src/middleware.ts)
+  trailingSlash: 'never',
+
   // SEO (2026-11-02): the ONLY sitemap is the dynamic /sitemap.xml route
   // (src/pages/sitemap.xml.ts). The @astrojs/sitemap integration was removed
   // because it generated a conflicting /sitemap-index.xml with trailing-slash

@@ -1,185 +1,41 @@
 ---
-// Trigger build for D1 binding
 import MainLayout from '../../layouts/MainLayout.astro';
-import FormattedDate from '../../components/FormattedDate.astro';
+import BlogListing from '../../components/BlogListing.astro';
+import { fetchPaginatedBlogPosts } from '../../lib/blog-data';
 import { env } from 'cloudflare:workers';
 
-let posts: any[] = [];
+const searchQuery = (Astro.url.searchParams.get('q') || '').trim();
+const { posts, totalPosts, totalPages, currentPage, dbError } = await fetchPaginatedBlogPosts(
+	env?.DB,
+	1,
+	searchQuery
+);
 
-let dbError = "";
-try {
-	const db = env.DB;
-	if (!db) {
-		dbError = "DB binding is undefined in env.";
-	} else {
-		// SEO/perf fix (2026-11-02): fetch only the columns the cards need
-		// (SELECT * also dragged every article body + base64 image), and serve
-		// dashboard-uploaded images through /api/blog-image/<slug> instead of
-		// inlining base64 data URIs into the HTML.
-		const { results } = await db.prepare("SELECT slug, title, description, pubDate, heroImage FROM blog ORDER BY pubDate DESC").all();
-		if (results) {
-			const dbPosts = results.map((post: any) => ({
-			id: post.slug,
-			slug: post.slug,
-			data: {
-				title: post.title,
-				description: post.description,
-				pubDate: new Date(post.pubDate),
-				heroImage: post.heroImage && post.heroImage.startsWith('data:')
-					? `/api/blog-image/${post.slug}`
-					: post.heroImage,
-			}
-		}));
-			posts = [...posts, ...dbPosts].sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime());
-		}
-	}
-} catch (e: any) {
-	console.error("D1 Fetch Error:", e);
-	dbError = "Error: " + e.message;
-}
-const title = "المقالات التعليمية وشروحات المناهج السعودية | أكاديمية KSA";
-const description = "دليلك الشامل لشروحات المناهج السعودية، نصائح وتجميعات اختبارات القدرات والتحصيلي، وأفضل استراتيجيات المذاكرة والتفوق الدراسي لجميع المراحل الدراسية.";
+const title = searchQuery
+	? `نتائج البحث: ${searchQuery} | المقالات التعليمية | أكاديمية KSA`
+	: 'المقالات التعليمية وشروحات المناهج السعودية | أكاديمية KSA';
+const description =
+	'دليلك الشامل لشروحات المناهج السعودية، نصائح وتجميعات اختبارات القدرات والتحصيلي، وأفضل استراتيجيات المذاكرة والتفوق الدراسي لجميع المراحل الدراسية.';
 const breadcrumbs = [
-  { name: 'الرئيسية', url: '/' },
-  { name: 'المقالات والمدونة', url: '/blog' }
+	{ name: 'الرئيسية', url: '/' },
+	{ name: 'المقالات التعليمية', url: '/blog' },
 ];
 ---
 
-<MainLayout title={title} description={description} breadcrumbs={breadcrumbs}>
-	<section class="py-24">
-		<div class="container mx-auto px-4">
-			{dbError && (
-				<div class="bg-red-500/10 border-2 border-red-500 text-red-500 p-6 rounded-2xl mb-8 font-cairo font-bold dir-ltr text-left">
-					<p>D1 Database Connection Error:</p>
-					<code>{dbError}</code>
-				</div>
-			)}
-			<div class="flex flex-col md:flex-row justify-between items-end mb-16 gap-8">
-				<div class="max-w-2xl space-y-4 text-right">
-					<h1 class="text-4xl md:text-6xl font-cairo font-black tracking-tight text-gradient leading-tight">
-						دوراتنا التعليمية والمقالات
-					</h1>
-					<p class="text-xl text-muted-foreground font-bold">
-						استكشف مجموعتنا المتنوعة من الكورسات المتخصصة والمقالات التعليمية المصممة لمساعدتك على التفوق.
-					</p>
-				</div>
-				
-				<!-- Search Bar -->
-				<div class="w-full md:w-96 relative group">
-					<input 
-						type="text" 
-						id="searchInput"
-						placeholder="ابحث عن درس أو موضوع..." 
-						class="w-full h-16 px-8 pr-14 rounded-2xl bg-card border-2 border-primary/10 focus:border-primary focus:ring-0 transition-all font-cairo font-bold shadow-lg shadow-primary/5"
-					/>
-					<svg class="absolute right-5 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-				</div>
-			</div>
-			
-			<div class="ae-only" style="display:none">
-				<div class="mb-12 rounded-[2rem] border-2 border-primary/15 bg-primary/5 p-8 text-right">
-					<h2 class="text-2xl md:text-3xl font-cairo font-black mb-3">🇦🇪 مقالات رياضيات الإمارات — اختبارات الفصل الأول</h2>
-					<p class="text-muted-foreground font-bold text-lg mb-4">خطط مراجعة مكثّفة للمنهاج الوزاري الإماراتي قبل اختبارات 25 نوفمبر — مرتبة من الأحدث.</p>
-					<a href="/blog/uae-math-exam-intensive-revision-plan" class="font-black text-primary hover:underline text-lg font-cairo">ابدأ بخطة المراجعة في 7 أيام ←</a>
-				</div>
-			</div>
-			<div id="postsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-12">
-				{posts.map((post, index) => (
-					<article 
-						class:list={[
-							"post-card group relative flex flex-col space-y-4 reveal",
-							index === 0 ? "md:col-span-2 md:flex-row md:space-y-0 md:space-x-12 md:space-x-reverse items-center" : ""
-						]}
-						data-title={post.data.title}
-						data-desc={post.data.description}
-					>
-						{post.data.heroImage && (
-							<a href={`/blog/${post.id}/`} class:list={[
-								"overflow-hidden rounded-[2rem] shadow-lg transition-all group-hover:shadow-2xl group-hover:-translate-y-1 border border-primary/5",
-								index === 0 ? "md:w-1/2 aspect-[16/9]" : "aspect-video"
-							]}>
-								<img 
-									src={post.data.heroImage || 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&q=80'} 
-									alt={post.data.title}
-									loading="lazy"
-									decoding="async"
-									class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-								/>
-							</a>
-						)}
-						<div class:list={[
-							"space-y-4",
-							index === 0 ? "md:w-1/2" : ""
-						]}>
-							<div class="flex items-center gap-3 text-sm font-black text-primary">
-								<span class="px-3 py-1 bg-primary/10 rounded-full">مقال تعليمي</span>
-								<span class="text-muted-foreground">•</span>
-								<FormattedDate date={post.data.pubDate} />
-							</div>
-							<a href={`/blog/${post.id}/`}>
-								<h2 class:list={[
-									"font-cairo font-black tracking-tight transition-colors group-hover:text-primary",
-									index === 0 ? "text-3xl md:text-5xl leading-tight" : "text-2xl md:text-3xl"
-								]}>
-									{post.data.title}
-								</h2>
-							</a>
-							<p class="text-muted-foreground text-lg line-clamp-3 leading-relaxed font-bold">
-								{post.data.description}
-							</p>
-							<a 
-								href={`/blog/${post.id}/`} 
-								class="inline-flex items-center gap-2 font-black text-primary hover:underline group/link font-cairo text-lg"
-							>
-								اقرأ المزيد
-								<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="transition-transform group-hover/link:-translate-x-2 rotate-180"><line x1="5" x2="19" y1="12" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-							</a>
-						</div>
-					</article>
-				))}
-			</div>
-
-			<!-- No Results Message -->
-			<div id="noResults" class="hidden py-24 text-center space-y-6">
-				<div class="text-6xl">🔍</div>
-				<h3 class="text-2xl md:text-4xl font-black font-cairo">لم نجد ما تبحث عنه..</h3>
-				<p class="text-muted-foreground font-bold">جرب البحث بكلمات أخرى أو تصفح الكورسات المتاحة.</p>
-				<button onclick="document.getElementById('searchInput').value=''; document.getElementById('searchInput').dispatchEvent(new Event('input'));" class="px-8 h-14 rounded-full bg-primary text-white font-black">عرض الكل</button>
-			</div>
-		</div>
-	</section>
+<MainLayout
+	title={title}
+	description={description}
+	canonicalPath="/blog"
+	noindex={Boolean(searchQuery)}
+	nextUrl={!searchQuery && totalPages > 1 ? '/blog/page/2' : undefined}
+	breadcrumbs={breadcrumbs}
+>
+	<BlogListing
+		posts={posts}
+		currentPage={currentPage}
+		totalPages={totalPages}
+		totalPosts={totalPosts}
+		searchQuery={searchQuery}
+		dbError={dbError}
+	/>
 </MainLayout>
-
-<script>
-	const searchInput = document.getElementById('searchInput');
-	const postsGrid = document.getElementById('postsGrid');
-	const postCards = document.querySelectorAll('.post-card');
-	const noResults = document.getElementById('noResults');
-
-	searchInput?.addEventListener('input', (e) => {
-		const term = (e.target as HTMLInputElement).value.toLowerCase();
-		let found = false;
-
-		postCards.forEach((card) => {
-			const title = (card as HTMLElement).dataset.title?.toLowerCase() || '';
-			const desc = (card as HTMLElement).dataset.desc?.toLowerCase() || '';
-			
-			if (title.includes(term) || desc.includes(term)) {
-				(card as HTMLElement).style.display = 'flex';
-				found = true;
-			} else {
-				(card as HTMLElement).style.display = 'none';
-			}
-		});
-
-		if (found) {
-			postsGrid?.classList.remove('hidden');
-			postsGrid?.classList.add('grid');
-			noResults?.classList.add('hidden');
-		} else {
-			postsGrid?.classList.add('hidden');
-			postsGrid?.classList.remove('grid');
-			noResults?.classList.remove('hidden');
-		}
-	});
-</script>

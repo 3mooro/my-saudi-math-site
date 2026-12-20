@@ -110,7 +110,7 @@ const { title, description, pubDate, updatedDate, heroImage, author, readingTime
 					</div>
 					<div class="grid grid-cols-1 md:grid-cols-3 gap-8">
 						{relatedPosts.map(post => (
-							<a href={`/blog/${post.id}/`} class="group flex flex-col space-y-3 bg-card p-4 rounded-2xl border shadow-sm hover:shadow-md transition-all hover:border-primary/30">
+							<a href={`/blog/${String(post.id).toLowerCase()}`} class="group flex flex-col space-y-3 bg-card p-4 rounded-2xl border shadow-sm hover:shadow-md transition-all hover:border-primary/30">
 								{post.data.heroImage && (
 									<div class="aspect-video w-full overflow-hidden rounded-xl bg-muted">
 										<img 

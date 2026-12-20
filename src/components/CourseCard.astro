@@ -99,7 +99,7 @@ const { title, instructor, rating, image, tag, id, description, packages = [] } 
 	</div>
 
 	<div class="mt-8 pt-6 border-t border-primary/5 text-center">
-		<a href={`/courses/${id}`} class="text-muted-foreground hover:text-primary font-black text-sm font-cairo transition-colors flex items-center justify-center gap-2">
+		<a href={`/courses/${String(id).toLowerCase()}`} class="text-muted-foreground hover:text-primary font-black text-sm font-cairo transition-colors flex items-center justify-center gap-2">
 			تفاصيل إضافية عن المنهج والمدرس
 			<span>←</span>
 		</a>

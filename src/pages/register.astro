@@ -11,7 +11,7 @@ const error = Astro.url.searchParams.get('error');
 <!doctype html>
 <html lang="ar" dir="rtl" class="scroll-smooth">
 	<head>
-		<BaseHead title={`إنشاء حساب جديد - ${SITE_TITLE}`} description={SITE_DESCRIPTION} />
+		<BaseHead title={`إنشاء حساب جديد - ${SITE_TITLE}`} description={SITE_DESCRIPTION} noindex={true} />
 		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/18.2.1/css/intlTelInput.css" />
 		<style>
 			.iti { width: 100%; direction: ltr; }

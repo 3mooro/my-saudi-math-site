@@ -11,10 +11,10 @@ try {
 	if (db) {
 		const s = await db.prepare("SELECT COUNT(*) as count FROM student_accounts").first();
 		if (s && s.count !== undefined) studentsCount = Number(s.count);
-		
+
 		const c = await db.prepare("SELECT COUNT(*) as count FROM courses").first();
 		if (c && c.count !== undefined) coursesCount = Number(c.count);
-		
+
 		const t = await db.prepare("SELECT COUNT(*) as count FROM teachers").first();
 		if (t && t.count !== undefined) teachersCount = Number(t.count);
 	}
@@ -24,12 +24,29 @@ try {
 
 const allStats = await getCollection('stats');
 const stats = allStats
-	.map(s => {
-		let val = s.data.value;
-		if (s.data.label.includes('طالب')) val = `+${(studentsCount + 500).toLocaleString()}`;
-		if (s.data.label.includes('كورس')) val = `+${(coursesCount + 10).toLocaleString()}`;
-		if (s.data.label.includes('معلم') || s.data.label.includes('أداة') || s.data.label.includes('خبرة')) val = `+${(teachersCount + 5).toLocaleString()}`;
-		return { ...s.data, value: val };
+	.map((s) => {
+		const fallbackNum = parseInt(String(s.data.value).replace(/[^0-9]/g, ''), 10) || 0;
+		const isPercent = String(s.data.value).includes('%');
+		let num = fallbackNum;
+		let suffix = isPercent ? '%' : '+';
+
+		if (s.data.label.includes('طالب')) {
+			num = studentsCount + 500;
+			suffix = '+';
+		} else if (s.data.label.includes('كورس')) {
+			num = coursesCount + 10;
+			suffix = '+';
+		} else if (s.data.label.includes('معلم') || s.data.label.includes('أداة') || s.data.label.includes('خبرة')) {
+			num = teachersCount + 5;
+			suffix = '+';
+		}
+
+		return {
+			...s.data,
+			target: num,
+			formatted: num.toLocaleString('en-US'),
+			suffix,
+		};
 	})
 	.sort((a, b) => a.order - b.order);
 ---
@@ -38,15 +55,13 @@ const stats = allStats
 		<div class="grid grid-cols-2 md:grid-cols-4 gap-8 md:gap-12">
 			{stats.map((stat) => (
 				<div class="text-center space-y-3 group reveal flex flex-col items-center">
-					<div class="w-16 h-16 rounded-2xl bg-card shadow-sm flex items-center justify-center text-4xl mb-2 group-hover:scale-110 transition-transform duration-500">
+					<div class="w-16 h-16 rounded-2xl bg-card shadow-sm flex items-center justify-center text-4xl mb-2 group-hover:scale-110 transition-transform duration-500" aria-hidden="true">
 						{stat.icon}
 					</div>
 					<div class="space-y-1">
 						<div class="text-4xl md:text-6xl font-black font-cairo text-foreground tabular-nums flex justify-center items-baseline gap-1">
-							<span class="stat-value" data-target={stat.value.replace(/[^0-9]/g, '')}>
-								{stat.value.replace(/[^0-9]/g, '')}
-							</span>
-							<span class="text-primary text-2xl md:text-3xl">{stat.value.replace(/[0-9]/g, '')}</span>
+							<span class="stat-value" data-target={String(stat.target)}>{stat.formatted}</span>
+							<span class="text-primary text-2xl md:text-3xl">{stat.suffix}</span>
 						</div>
 						<div class="text-sm md:text-base text-muted-foreground font-black tracking-widest uppercase">{stat.label}</div>
 					</div>
@@ -57,36 +72,49 @@ const stats = allStats
 </section>
 
 <script>
-	const startCounter = (el: HTMLElement) => {
-		const target = parseInt(el.dataset.target || '0');
-		if (isNaN(target)) return;
-		
-		let count = 0;
-		const duration = 2000;
-		const increment = target / (duration / 16);
-
-		const update = () => {
-			count += increment;
-			if (count < target) {
-				el.innerText = Math.floor(count).toLocaleString();
-				requestAnimationFrame(update);
-			} else {
-				el.innerText = target.toLocaleString();
-			}
-		};
-		update();
-	};
-
-	const observer = new IntersectionObserver((entries) => {
-		entries.forEach(entry => {
-			if (entry.isIntersecting) {
-				const counters = entry.target.querySelectorAll('.stat-value');
-				counters.forEach(c => startCounter(c as HTMLElement));
-				observer.unobserve(entry.target);
-			}
-		});
-	}, { threshold: 0.2 });
-
+	// Keep the real SSR final numbers intact for crawlers and initial render.
+	// Only run a subtle visual count-up after an actual user scroll gesture.
+	const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const section = document.getElementById('stats-section');
-	if (section) observer.observe(section);
+
+	if (section && !prefersReduced) {
+		const animateCounter = (el: HTMLElement) => {
+			const target = parseInt(el.dataset.target || '0', 10);
+			if (!target || isNaN(target)) return;
+
+			const duration = 900;
+			const startTime = performance.now();
+			const startVal = Math.max(1, Math.floor(target * 0.4));
+
+			const tick = (now: number) => {
+				const progress = Math.min((now - startTime) / duration, 1);
+				const eased = 1 - Math.pow(1 - progress, 3);
+				const current = Math.round(startVal + (target - startVal) * eased);
+				el.textContent = current.toLocaleString('en-US');
+				if (progress < 1) {
+					requestAnimationFrame(tick);
+				} else {
+					el.textContent = target.toLocaleString('en-US');
+				}
+			};
+			requestAnimationFrame(tick);
+		};
+
+		const armObserver = () => {
+			const observer = new IntersectionObserver(
+				(entries) => {
+					entries.forEach((entry) => {
+						if (entry.isIntersecting) {
+							entry.target.querySelectorAll('.stat-value').forEach((c) => animateCounter(c as HTMLElement));
+							observer.unobserve(entry.target);
+						}
+					});
+				},
+				{ threshold: 0.25 }
+			);
+			observer.observe(section);
+		};
+
+		window.addEventListener('scroll', armObserver, { once: true, passive: true });
+	}
 </script>

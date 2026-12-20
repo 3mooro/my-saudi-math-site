@@ -1,4 +1,13 @@
 User-agent: *
 Allow: /
+Allow: /api/blog-image/
+Disallow: /api/
+Disallow: /student
+Disallow: /teacher
+Disallow: /chat
+Disallow: /login
+Disallow: /register
+Disallow: /teacher-login
+Disallow: /teacher-register
 
 Sitemap: https://ksaacademy.online/sitemap.xml

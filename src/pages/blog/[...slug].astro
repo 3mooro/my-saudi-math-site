@@ -2,291 +2,322 @@
 import MainLayout from '../../layouts/MainLayout.astro';
 import FormattedDate from '../../components/FormattedDate.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import { LEGACY_REDIRECTS, getCleanDescription } from '../../lib/seo-overrides';
 import { env } from 'cloudflare:workers';
 import { marked } from 'marked';
 
 const { slug } = Astro.params;
-const db = env.DB;
+const db = env?.DB;
 
-let postRaw;
-let relatedPostsRaw = [];
+let postRaw: any = null;
+let relatedPostsRaw: any[] = [];
 
 try {
-  if (db) {
-    const viewCookieName = `viewed_article_${slug}`;
-    if (!Astro.cookies.has(viewCookieName)) {
-      await db.prepare('UPDATE blog SET views = COALESCE(views, 0) + 1 WHERE slug = ? COLLATE NOCASE').bind(slug).run();
-      Astro.cookies.set(viewCookieName, 'true', {
-        path: '/',
-        maxAge: 60 * 60 * 24 // 24 hours
-      });
-    }
-    // COLLATE NOCASE: legacy slugs stored with capital letters (e.g.
-    // English-Basics) are served at their lowercase canonical URL.
+  if (db && slug) {
     postRaw = await db.prepare('SELECT * FROM blog WHERE slug = ? COLLATE NOCASE').bind(slug).first();
+    if (postRaw) {
+      const viewCookieName = `viewed_article_${String(postRaw.slug).toLowerCase()}`;
+      if (!Astro.cookies.has(viewCookieName)) {
+        await db.prepare('UPDATE blog SET views = COALESCE(views, 0) + 1 WHERE slug = ? COLLATE NOCASE').bind(postRaw.slug).run();
+        Astro.cookies.set(viewCookieName, 'true', {
+          path: '/',
+          maxAge: 60 * 60 * 24 // 24 hours
+        });
+      }
+    }
   }
 } catch (e) {
   console.error("Error fetching main post:", e);
 }
 
 if (!postRaw) {
-  return Astro.redirect('/404');
+  Astro.response.status = 404;
 }
 
-try {
-  if (db) {
-    const { results } = await db.prepare('SELECT slug, title, heroImage FROM blog WHERE slug != ? ORDER BY RANDOM() LIMIT 3').bind(slug).all();
+const canonicalSlug = postRaw ? String(postRaw.slug).toLowerCase() : String(slug || '').toLowerCase();
+
+if (postRaw && db) {
+  try {
+    const excluded = Object.keys(LEGACY_REDIRECTS)
+      .filter((p) => p.startsWith('/blog/'))
+      .map((p) => p.slice('/blog/'.length).toLowerCase());
+    const placeholders = excluded.map(() => '?').join(', ');
+    const query = excluded.length > 0
+      ? `SELECT slug, title, heroImage FROM blog WHERE LOWER(slug) != ? AND LOWER(slug) NOT IN (${placeholders}) ORDER BY RANDOM() LIMIT 3`
+      : 'SELECT slug, title, heroImage FROM blog WHERE LOWER(slug) != ? ORDER BY RANDOM() LIMIT 3';
+    const { results } = await db.prepare(query).bind(canonicalSlug, ...excluded).all();
     relatedPostsRaw = results || [];
+  } catch (e) {
+    console.error("Error fetching related posts:", e);
   }
-} catch (e) {
-  console.error("Error fetching related posts:", e);
 }
 
-const title = postRaw.title;
-const description = postRaw.description;
-const pubDate = new Date(postRaw.pubDate || postRaw.created_at);
-// SEO/perf fix (2026-11-02): serve base64 hero images as cacheable files
-// via /api/blog-image/<slug> instead of inlining them into the HTML and
-// the og:image (social crawlers cannot read data: URIs).
-const heroImage = postRaw.heroImage && postRaw.heroImage.startsWith('data:')
-	? `/api/blog-image/${slug}`
-	: postRaw.heroImage;
-const author = postRaw.author || 'أكاديمية KSA';
-const readingTime = postRaw.readingTime || '5 دقائق';
-const views = postRaw.views || 0;
-const tags = postRaw.tags ? (typeof postRaw.tags === 'string' ? JSON.parse(postRaw.tags) : postRaw.tags) : [];
+const title = postRaw?.title || 'المقال غير موجود';
+const description = postRaw ? getCleanDescription(canonicalSlug, postRaw.description) : '';
+const pubDate = postRaw ? new Date(postRaw.pubDate || postRaw.created_at) : new Date();
+const updatedDate = postRaw?.updated_at ? new Date(postRaw.updated_at) : pubDate;
+// Serve base64 hero images as cacheable files via /api/blog-image/<slug>
+const heroImage = postRaw?.heroImage && String(postRaw.heroImage).startsWith('data:')
+	? `/api/blog-image/${canonicalSlug}`
+	: postRaw?.heroImage;
+const author = postRaw?.author || 'أكاديمية KSA';
+const readingTime = postRaw?.readingTime || '5 دقائق';
+const views = postRaw?.views || 0;
+let tags: string[] = [];
+if (postRaw?.tags) {
+	try {
+		tags = typeof postRaw.tags === 'string' ? JSON.parse(postRaw.tags) : postRaw.tags;
+	} catch {}
+}
 
-const contentHtml = marked.parse(postRaw.body || '');
+const contentHtml = postRaw ? await marked.parse(postRaw.body || '') : '';
 
-// Structured data: Article + FAQPage (extracted from the article's own FAQ section)
+// Extract FAQs from the article's own FAQ section and pass them to MainLayout
+// so BaseHead.astro renders ONE consolidated @graph JSON-LD block (no duplicates).
 function stripTags(s: string) {
 	return s.replace(/<[^>]*>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').replace(/\s+/g, ' ').trim();
 }
-let faqItems: { q: string; a: string }[] = [];
-try {
-	const faqStart = contentHtml.indexOf('أسئلة شائعة');
-	if (faqStart !== -1) {
-		let seg = contentHtml.slice(faqStart, faqStart + 6000);
-		const nextH2 = seg.indexOf('<h2', 10);
-		if (nextH2 !== -1) seg = seg.slice(0, nextH2);
-		const parts = seg.split(/<strong>([\s\S]*?)<\/strong>/);
-		for (let i = 1; i + 1 < parts.length && faqItems.length < 6; i += 2) {
-			const q = stripTags(parts[i]);
-			const a = stripTags(parts[i + 1]);
-			if ((q.includes('؟') || q.includes('?')) && q.length >= 8 && a.length >= 15) {
-				faqItems.push({ q, a: a.slice(0, 400) });
+const faqList: { question: string; answer: string }[] = [];
+if (contentHtml) {
+	try {
+		const faqStart =
+			contentHtml.indexOf('الأسئلة الشائعة') !== -1
+				? contentHtml.indexOf('الأسئلة الشائعة')
+				: contentHtml.indexOf('أسئلة شائعة');
+		if (faqStart !== -1) {
+			let seg = contentHtml.slice(faqStart, faqStart + 6000);
+			const nextH2 = seg.indexOf('<h2', 10);
+			if (nextH2 !== -1) seg = seg.slice(0, nextH2);
+			const parts = seg.split(/<strong>([\s\S]*?)<\/strong>/);
+			for (let i = 1; i + 1 < parts.length && faqList.length < 6; i += 2) {
+				const q = stripTags(parts[i]).replace(/^س\s*:\s*/, '');
+				const a = stripTags(parts[i + 1]).replace(/^ج\s*:\s*/, '');
+				if ((q.includes('؟') || q.includes('?')) && q.length >= 8 && a.length >= 15) {
+					faqList.push({ question: q, answer: a.slice(0, 400) });
+				}
 			}
 		}
-	}
-} catch (e) {}
-const siteUrl = 'https://ksaacademy.online';
-const articleSchema: Record<string, unknown> = {
-	'@context': 'https://schema.org',
-	'@type': 'Article',
-	headline: title,
-	description: description,
-	datePublished: pubDate.toISOString(),
-	author: { '@type': 'Organization', name: author, url: siteUrl },
-	publisher: { '@type': 'Organization', name: 'أكاديمية KSA', url: siteUrl },
-	mainEntityOfPage: `${siteUrl}/blog/${slug}`,
-};
-if (heroImage && !heroImage.startsWith('data:')) {
-	articleSchema.image = [heroImage.startsWith('http') ? heroImage : siteUrl + heroImage];
+	} catch {}
 }
-const faqSchema = faqItems.length >= 2 ? {
-	'@context': 'https://schema.org',
-	'@type': 'FAQPage',
-	mainEntity: faqItems.map((f) => ({
-		'@type': 'Question',
-		name: f.q,
-		acceptedAnswer: { '@type': 'Answer', text: f.a },
-	})),
-} : null;
-const schemasJson = JSON.stringify(faqSchema ? [articleSchema, faqSchema] : articleSchema).replace(/</g, '\\u003c');
 
+// Single consistent 3-level BreadcrumbList matching visible <Breadcrumbs />
 const breadcrumbsData = [
   { name: 'الرئيسية', url: '/' },
-  { name: 'المقالات والمدونة', url: '/blog' },
-  { name: title, url: `/blog/${slug}` }
+  { name: 'المقالات التعليمية', url: '/blog' },
+  { name: title, url: `/blog/${canonicalSlug}` }
 ];
 
 const whatsappText = encodeURIComponent(`مرحباً أكاديمية KSA، قرأت مقال "${title}" وأرغب في حجز حصة تجريبية / استشارة مع معلم متخصص.`);
 ---
 
-<MainLayout 
-	title={`${title} | أكاديمية KSA`} 
-	description={description}
-	image={heroImage}
-	type="article"
-	articleDate={pubDate}
-	author={author}
-	breadcrumbs={breadcrumbsData}
-	keywords={tags && tags.length > 0 ? tags.join(', ') + ', المناهج السعودية, أكاديمية KSA, دروس خصوصية' : undefined}
->
-	<script type="application/ld+json" set:html={schemasJson}></script>
-	<article class="py-8 md:py-16">
-		<div class="container mx-auto px-4 max-w-4xl">
-			
-			<div class="mb-8">
-				<Breadcrumbs items={[{ label: 'المقالات التعليمية', href: '/blog' }, { label: title }]} />
+{!postRaw ? (
+	<MainLayout
+		title="المقال غير موجود | أكاديمية KSA"
+		description="عذراً، المقال الذي تبحث عنه غير موجود في أكاديمية KSA."
+		noindex={true}
+	>
+		<section class="min-h-[65vh] flex items-center justify-center py-24">
+			<div class="container mx-auto px-4 text-center space-y-6 max-w-xl">
+				<h1 class="text-5xl md:text-7xl font-black font-cairo text-primary">404</h1>
+				<p class="text-xl text-muted-foreground font-bold">عذراً، هذا المقال غير موجود أو تم نقله.</p>
+				<div class="flex flex-wrap justify-center gap-4">
+					<a href="/blog" class="inline-flex items-center justify-center h-14 px-8 rounded-full bg-primary text-white font-black font-cairo shadow-lg">
+						تصفح المقالات التعليمية
+					</a>
+					<a href="/courses" class="inline-flex items-center justify-center h-14 px-8 rounded-full border-2 border-primary/20 text-foreground font-black font-cairo">
+						عرض الدورات
+					</a>
+				</div>
 			</div>
+		</section>
+	</MainLayout>
+) : (
+	<MainLayout
+		title={`${title} | أكاديمية KSA`}
+		articleHeadline={title}
+		description={description}
+		canonicalPath={`/blog/${canonicalSlug}`}
+		image={heroImage}
+		type="article"
+		articleDate={pubDate}
+		articleModifiedDate={updatedDate}
+		author={author}
+		breadcrumbs={breadcrumbsData}
+		faqList={faqList.length >= 2 ? faqList : undefined}
+		keywords={tags && tags.length > 0 ? tags.join(', ') + ', المناهج السعودية, أكاديمية KSA, دروس خصوصية' : undefined}
+	>
+		<article class="py-8 md:py-16">
+			<div class="container mx-auto px-4 max-w-4xl">
 
-			<div class="space-y-6 mb-10 text-center reveal">
-				{tags && tags.length > 0 && (
-					<div class="flex flex-wrap justify-center gap-2 mb-2">
-						{tags.map((tag: string) => (
-							<span class="px-3.5 py-1 bg-primary/10 text-primary text-xs md:text-sm font-black rounded-full font-cairo">
-								#{tag}
-							</span>
-						))}
+				<div class="mb-8">
+					<Breadcrumbs items={[{ label: 'المقالات التعليمية', href: '/blog' }, { label: title }]} />
+				</div>
+
+				<div class="space-y-6 mb-10 text-center reveal">
+					{tags && tags.length > 0 && (
+						<div class="flex flex-wrap justify-center gap-2 mb-2">
+							{tags.map((tag: string) => (
+								<span class="px-3.5 py-1 bg-primary/10 text-primary text-xs md:text-sm font-black rounded-full font-cairo">
+									#{tag}
+								</span>
+							))}
+						</div>
+					)}
+
+					<h1 class="text-3xl md:text-5xl lg:text-6xl font-cairo font-black tracking-tight leading-tight text-foreground">
+						{title}
+					</h1>
+
+					<div class="flex flex-wrap items-center justify-center gap-4 md:gap-6 text-muted-foreground font-bold text-xs md:text-sm">
+						<div class="flex items-center gap-2">
+							<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+							<FormattedDate date={pubDate} />
+						</div>
+						<div class="flex items-center gap-2">
+							<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+							<span>{readingTime}</span>
+						</div>
+						<div class="flex items-center gap-2">
+							<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+							<span>{views} قراءة</span>
+						</div>
+						<div class="flex items-center gap-2">
+							<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+							<span>{author}</span>
+						</div>
+					</div>
+				</div>
+
+				{heroImage && (
+					<div class="aspect-video rounded-3xl md:rounded-[2.5rem] overflow-hidden shadow-2xl mb-12 border-4 md:border-8 border-card reveal">
+						<img
+							src={heroImage}
+							alt={postRaw.imageAlt || title}
+							title={postRaw.imageAlt || title}
+							class="w-full h-full object-cover"
+							loading="eager"
+							fetchpriority="high"
+							decoding="async"
+						/>
 					</div>
 				)}
-				
-				<h1 class="text-3xl md:text-5xl lg:text-6xl font-cairo font-black tracking-tight leading-tight text-foreground">
-					{title}
-				</h1>
-				
-				<div class="flex flex-wrap items-center justify-center gap-4 md:gap-6 text-muted-foreground font-bold text-xs md:text-sm">
-					<div class="flex items-center gap-2">
-						<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
-						<FormattedDate date={pubDate} />
-					</div>
-					<div class="flex items-center gap-2">
-						<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-						<span>{readingTime}</span>
-					</div>
-					<div class="flex items-center gap-2">
-						<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-						<span>{views} قراءة</span>
-					</div>
-					<div class="flex items-center gap-2">
-						<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-						<span>{author}</span>
-					</div>
-				</div>
-			</div>
 
-			{heroImage && (
-				<div class="aspect-video rounded-3xl md:rounded-[2.5rem] overflow-hidden shadow-2xl mb-12 border-4 md:border-8 border-card reveal">
-					<img
-						src={heroImage}
-						alt={postRaw.imageAlt || title}
-						title={postRaw.imageAlt || title}
-						class="w-full h-full object-cover"
-						loading="eager"
-						fetchpriority="high"
-					/>
+				<!-- Interactive Conversion Banner (Top) -->
+				<div class="mb-12 p-6 md:p-8 rounded-3xl bg-gradient-to-r from-primary/10 via-secondary/10 to-primary/5 border-2 border-primary/20 flex flex-col sm:flex-row items-center justify-between gap-6 reveal">
+					<div class="space-y-2 text-center sm:text-right">
+						<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/20 text-primary text-xs font-black">
+							🎯 حصة تجريبية مباشرة
+						</span>
+						<h2 class="text-xl md:text-2xl font-black font-cairo text-foreground">
+							هل ترغب في فهم هذا الدرس بتفصيل أكثر مع معلم متخصص؟
+						</h2>
+						<p class="text-sm font-bold text-muted-foreground">
+							جرّب حصة خصوصية تفاعلية بأسعار تبدأ من <span class="text-primary font-black">25 ريال فقط</span>، نضمن لك الفهم الكامل.
+						</p>
+					</div>
+					<a
+						href={`https://wa.me/${Astro.locals.whatsapp}?text=${whatsappText}`}
+						target="_blank"
+						rel="noopener noreferrer"
+						class="shrink-0 px-6 py-3.5 bg-primary text-white rounded-2xl font-black font-cairo shadow-lg shadow-primary/30 hover:scale-105 active:scale-95 transition-all text-sm md:text-base flex items-center gap-2"
+					>
+						<span>احجز حصتك الآن</span>
+						<span aria-hidden="true">←</span>
+					</a>
 				</div>
-			)}
 
-			<!-- Interactive Conversion Banner (Top) -->
-			<div class="mb-12 p-6 md:p-8 rounded-3xl bg-gradient-to-r from-primary/10 via-secondary/10 to-primary/5 border-2 border-primary/20 flex flex-col sm:flex-row items-center justify-between gap-6 reveal">
-				<div class="space-y-2 text-center sm:text-right">
-					<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/20 text-primary text-xs font-black">
-						🎯 حصة تجريبية مباشرة
-					</span>
-					<h3 class="text-xl md:text-2xl font-black font-cairo text-foreground">
-						هل ترغب في فهم هذا الدرس بتفصيل أكثر مع معلم متخصص؟
-					</h3>
-					<p class="text-sm font-bold text-muted-foreground">
-						جرّب حصة خصوصية تفاعلية بأسعار تبدأ من <span class="text-primary font-black">25 ريال فقط</span>، نضمن لك الفهم الكامل.
+				<div class="prose prose-xl dark:prose-invert max-w-none font-cairo leading-loose text-justify text-muted-foreground font-bold article-content reveal">
+					<div set:html={contentHtml} />
+				</div>
+
+				<!-- Bottom Conversion Call to Action -->
+				<div class="mt-16 p-8 md:p-12 rounded-[2.5rem] bg-card border-2 border-primary/20 shadow-2xl text-center space-y-6 relative overflow-hidden reveal">
+					<div class="absolute -right-8 -top-8 w-32 h-32 bg-primary/10 rounded-full blur-2xl pointer-events-none"></div>
+					<div class="absolute -left-8 -bottom-8 w-32 h-32 bg-secondary/10 rounded-full blur-2xl pointer-events-none"></div>
+
+					<div class="inline-block p-4 bg-primary/10 rounded-2xl text-primary mb-2" aria-hidden="true">
+						<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="m17 5-5-3-5 3"/><path d="m17 19-5 3-5-3"/><path d="M2 12h20"/><path d="m5 7-3 5 3 5"/><path d="m19 7 3 5-3 5"/></svg>
+					</div>
+
+					<h2 class="text-2xl md:text-4xl font-black font-cairo text-foreground">
+						لا تدع صعوبة المناهج أو اختبارات قياس تقف في طريقك!
+					</h2>
+					<p class="text-muted-foreground font-bold text-base md:text-xl max-w-2xl mx-auto leading-relaxed">
+						في أكاديمية KSA نوفر لك نخبة من أفضل معلمي المناهج السعودية والقدرات والتحصيلي لمتابعتك خطوة بخطوة بجلسات فردية وجماعية مخصصة.
 					</p>
-				</div>
-				<a 
-					href={`https://wa.me/${Astro.locals.whatsapp}?text=${whatsappText}`} 
-					target="_blank"
-					class="shrink-0 px-6 py-3.5 bg-primary text-white rounded-2xl font-black font-cairo shadow-lg shadow-primary/30 hover:scale-105 active:scale-95 transition-all text-sm md:text-base flex items-center gap-2"
-				>
-					<span>احجز حصتك الآن</span>
-					<span>←</span>
-				</a>
-			</div>
 
-			<div class="prose prose-xl dark:prose-invert max-w-none font-cairo leading-loose text-justify text-muted-foreground font-bold article-content reveal">
-				<div set:html={contentHtml} />
-			</div>
-			
-			<!-- Bottom Conversion Call to Action -->
-			<div class="mt-16 p-8 md:p-12 rounded-[2.5rem] bg-card border-2 border-primary/20 shadow-2xl text-center space-y-6 relative overflow-hidden reveal">
-				<div class="absolute -right-8 -top-8 w-32 h-32 bg-primary/10 rounded-full blur-2xl pointer-events-none"></div>
-				<div class="absolute -left-8 -bottom-8 w-32 h-32 bg-secondary/10 rounded-full blur-2xl pointer-events-none"></div>
-				
-				<div class="inline-block p-4 bg-primary/10 rounded-2xl text-primary mb-2">
-					<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="m17 5-5-3-5 3"/><path d="m17 19-5 3-5-3"/><path d="M2 12h20"/><path d="m5 7-3 5 3 5"/><path d="m19 7 3 5-3 5"/></svg>
-				</div>
-
-				<h3 class="text-2xl md:text-4xl font-black font-cairo text-foreground">
-					لا تدع صعوبة المناهج أو اختبارات قياس تقف في طريقك!
-				</h3>
-				<p class="text-muted-foreground font-bold text-base md:text-xl max-w-2xl mx-auto leading-relaxed">
-					في أكاديمية KSA نوفر لك نخبة من أفضل معلمي المناهج السعودية والقدرات والتحصيلي لمتابعتك خطوة بخطوة بجلسات فردية وجماعية مخصصة.
-				</p>
-
-				<div class="flex flex-wrap justify-center gap-4 pt-4">
-					<a 
-						href={`https://wa.me/${Astro.locals.whatsapp}?text=${whatsappText}`} 
-						target="_blank" 
-						class="px-8 py-4 bg-primary text-white rounded-2xl font-black font-cairo shadow-xl shadow-primary/30 hover:scale-105 active:scale-95 transition-all text-lg flex items-center gap-2"
-					>
-						<span>تواصل عبر واتساب فوراً</span>
-						<span>💬</span>
-					</a>
-					<a 
-						href="/#courses" 
-						class="px-8 py-4 border-2 border-primary/20 bg-background text-foreground hover:bg-primary/5 rounded-2xl font-black font-cairo transition-all text-lg"
-					>
-						تصفح جميع باقاتنا التعليمية
-					</a>
-				</div>
-			</div>
-
-			<!-- Related Articles -->
-			{relatedPostsRaw.length > 0 && (
-				<div class="mt-20 reveal">
-					<div class="flex items-center gap-4 mb-8 border-r-4 border-primary pr-4">
-						<h3 class="text-2xl md:text-3xl font-black font-cairo text-foreground">مقالات مقترحة لمتابعة قراءتك</h3>
-					</div>
-					<div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-						{relatedPostsRaw.map((post: any) => (
-							<a href={`/blog/${post.slug}`} class="group bg-card rounded-3xl overflow-hidden shadow-md border border-primary/10 hover:border-primary/30 transition-all hover:-translate-y-2 flex flex-col">
-								<div class="aspect-video overflow-hidden">
-									<img src={(post.heroImage && post.heroImage.startsWith('data:') ? `/api/blog-image/${post.slug}` : post.heroImage) || 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=800&q=80'} alt={post.title} class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" loading="lazy" />
-								</div>
-								<div class="p-6 flex-1 flex flex-col">
-									<h4 class="font-black font-cairo text-foreground text-lg mb-3 group-hover:text-primary transition-colors line-clamp-2 leading-relaxed">{post.title}</h4>
-									<div class="mt-auto flex items-center text-primary font-bold text-sm font-cairo">
-										اقرأ الدليل 
-										<svg class="w-4 h-4 mr-2 rotate-180 transition-transform group-hover:-translate-x-1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-									</div>
-								</div>
-							</a>
-						))}
+					<div class="flex flex-wrap justify-center gap-4 pt-4">
+						<a
+							href={`https://wa.me/${Astro.locals.whatsapp}?text=${whatsappText}`}
+							target="_blank"
+							rel="noopener noreferrer"
+							class="px-8 py-4 bg-primary text-white rounded-2xl font-black font-cairo shadow-xl shadow-primary/30 hover:scale-105 active:scale-95 transition-all text-lg flex items-center gap-2"
+						>
+							<span>تواصل عبر واتساب فوراً</span>
+							<span aria-hidden="true">💬</span>
+						</a>
+						<a
+							href="/courses"
+							class="px-8 py-4 border-2 border-primary/20 bg-background text-foreground hover:bg-primary/5 rounded-2xl font-black font-cairo transition-all text-lg"
+						>
+							تصفح جميع باقاتنا التعليمية
+						</a>
 					</div>
 				</div>
-			)}
-		</div>
-	</article>
 
-	<!-- تتبع نقرات الواتساب: تسجيل المقال مصدر النقرة لعرضها في لوحة التحكم -->
-	<script define:vars={{ articleSlug: slug }}>
-		document.addEventListener('click', function (e) {
-			var t = e.target;
-			var a = t && t.closest ? t.closest('a[href*="wa.me"], a[href*="api.whatsapp.com"]') : null;
-			if (!a) return;
-			var payload = JSON.stringify({ slug: articleSlug });
-			try {
-				if (navigator.sendBeacon) {
-					navigator.sendBeacon('/api/track-whatsapp', new Blob([payload], { type: 'application/json' }));
-				} else {
-					fetch('/api/track-whatsapp', { method: 'POST', body: payload, headers: { 'Content-Type': 'application/json' }, keepalive: true });
-				}
-			} catch (err) {}
-		});
-	</script>
-</MainLayout>
+				<!-- Related Articles -->
+				{relatedPostsRaw.length > 0 && (
+					<div class="mt-20 reveal">
+						<div class="flex items-center gap-4 mb-8 border-r-4 border-primary pr-4">
+							<h2 class="text-2xl md:text-3xl font-black font-cairo text-foreground">مقالات مقترحة لمتابعة قراءتك</h2>
+						</div>
+						<div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+							{relatedPostsRaw.map((post: any) => {
+								const relSlug = String(post.slug).toLowerCase();
+								const relImg = post.heroImage && String(post.heroImage).startsWith('data:')
+									? `/api/blog-image/${relSlug}`
+									: post.heroImage || '/og-image.jpg';
+								return (
+									<a href={`/blog/${relSlug}`} class="group bg-card rounded-3xl overflow-hidden shadow-md border border-primary/10 hover:border-primary/30 transition-all hover:-translate-y-2 flex flex-col">
+										<div class="aspect-video overflow-hidden">
+											<img src={relImg} alt={post.title} class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" loading="lazy" decoding="async" />
+										</div>
+										<div class="p-6 flex-1 flex flex-col">
+											<h3 class="font-black font-cairo text-foreground text-lg mb-3 group-hover:text-primary transition-colors line-clamp-2 leading-relaxed">{post.title}</h3>
+											<div class="mt-auto flex items-center text-primary font-bold text-sm font-cairo">
+												اقرأ الدليل
+												<svg class="w-4 h-4 mr-2 rotate-180 transition-transform group-hover:-translate-x-1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+											</div>
+										</div>
+									</a>
+								);
+							})}
+						</div>
+					</div>
+				)}
+			</div>
+		</article>
+
+		<!-- تتبع نقرات الواتساب: تسجيل المقال مصدر النقرة لعرضها في لوحة التحكم -->
+		<script define:vars={{ articleSlug: canonicalSlug }}>
+			document.addEventListener('click', function (e) {
+				var t = e.target;
+				var a = t && t.closest ? t.closest('a[href*="wa.me"], a[href*="api.whatsapp.com"]') : null;
+				if (!a) return;
+				var payload = JSON.stringify({ slug: articleSlug });
+				try {
+					if (navigator.sendBeacon) {
+						navigator.sendBeacon('/api/track-whatsapp', new Blob([payload], { type: 'application/json' }));
+					} else {
+						fetch('/api/track-whatsapp', { method: 'POST', body: payload, headers: { 'Content-Type': 'application/json' }, keepalive: true });
+					}
+				} catch (err) {}
+			});
+		</script>
+	</MainLayout>
+)}
 
 <style is:global>
-	/* Custom styles for rendered markdown content */
 	.article-content h2 {
 		font-size: 1.875rem;
 		line-height: 2.25rem;

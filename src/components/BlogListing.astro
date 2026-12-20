@@ -1,0 +1,218 @@
+---
+import FormattedDate from './FormattedDate.astro';
+import Breadcrumbs from './Breadcrumbs.astro';
+import type { BlogCardPost } from '../lib/blog-data';
+
+interface Props {
+	posts: BlogCardPost[];
+	currentPage: number;
+	totalPages: number;
+	totalPosts: number;
+	searchQuery?: string;
+	dbError?: string;
+}
+
+const {
+	posts,
+	currentPage,
+	totalPages,
+	totalPosts,
+	searchQuery = '',
+	dbError = '',
+} = Astro.props;
+
+const pageHref = (p: number) => (p <= 1 ? '/blog' : `/blog/page/${p}`);
+
+// Build compact page number list (always includes 1, last, and window around currentPage)
+const pageNumbers: (number | 'ellipsis')[] = [];
+for (let p = 1; p <= totalPages; p++) {
+	if (p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1) {
+		pageNumbers.push(p);
+	} else if (pageNumbers[pageNumbers.length - 1] !== 'ellipsis') {
+		pageNumbers.push('ellipsis');
+	}
+}
+
+const breadcrumbItems =
+	currentPage > 1
+		? [{ label: 'المقالات التعليمية', href: '/blog' }, { label: `صفحة ${currentPage}` }]
+		: [{ label: 'المقالات التعليمية' }];
+---
+
+<section class="py-16 md:py-24">
+	<div class="container mx-auto px-4">
+		<Breadcrumbs items={breadcrumbItems} />
+
+		{dbError && (
+			<div class="bg-red-500/10 border-2 border-red-500 text-red-500 p-6 rounded-2xl mb-8 font-cairo font-bold dir-ltr text-left">
+				<p>D1 Database Connection Error:</p>
+				<code>{dbError}</code>
+			</div>
+		)}
+
+		<div class="flex flex-col md:flex-row justify-between items-end mb-16 gap-8">
+			<div class="max-w-2xl space-y-4 text-right">
+				<h1 class="text-4xl md:text-6xl font-cairo font-black tracking-tight text-gradient leading-tight">
+					{currentPage > 1 ? `المقالات التعليمية – صفحة ${currentPage}` : 'المقالات التعليمية وشروحات المناهج'}
+				</h1>
+				<p class="text-xl text-muted-foreground font-bold">
+					شروحات مبسطة للمناهج السعودية، خطط مراجعة، وأدلة التفوق في القدرات والتحصيلي لجميع المراحل الدراسية.
+				</p>
+			</div>
+
+			<!-- Search Form (supports full-archive SSR search via /blog?q=... and live current-page filtering) -->
+			<form method="GET" action="/blog" class="w-full md:w-96 relative group" role="search">
+				<label for="searchInput" class="sr-only">ابحث في المقالات</label>
+				<input
+					type="search"
+					id="searchInput"
+					name="q"
+					value={searchQuery}
+					placeholder="ابحث عن درس أو موضوع..."
+					class="w-full h-16 px-8 pr-14 rounded-2xl bg-card border-2 border-primary/10 focus:border-primary focus:ring-0 transition-all font-cairo font-bold shadow-lg shadow-primary/5"
+				/>
+				<button type="submit" aria-label="بحث" class="absolute right-5 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors">
+					<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+				</button>
+			</form>
+		</div>
+
+		{searchQuery && (
+			<div class="mb-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-primary/5 border border-primary/15 px-6 py-4 font-cairo">
+				<p class="font-bold text-foreground">
+					نتائج البحث عن: <span class="text-primary font-black">"{searchQuery}"</span> ({totalPosts} نتيجة)
+				</p>
+				<a href="/blog" class="text-sm font-black text-primary hover:underline">عرض جميع المقالات</a>
+			</div>
+		)}
+
+		{posts.length > 0 ? (
+			<div id="postsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
+				{posts.map((post, index) => {
+					const isFeatured = currentPage === 1 && !searchQuery && index === 0;
+					return (
+						<article
+							class:list={[
+								"post-card group relative flex flex-col space-y-4 reveal",
+								isFeatured ? "md:col-span-2 lg:col-span-3 lg:flex-row lg:space-y-0 lg:gap-10 items-center" : ""
+							]}
+							data-title={post.data.title}
+							data-desc={post.data.description}
+						>
+							{post.data.heroImage && (
+								<a
+									href={`/blog/${post.slug}`}
+									class:list={[
+										"block w-full overflow-hidden rounded-[2rem] shadow-lg transition-all group-hover:shadow-2xl group-hover:-translate-y-1 border border-primary/5",
+										isFeatured ? "lg:w-1/2 aspect-[16/9]" : "aspect-video"
+									]}
+								>
+									<img
+										src={post.data.heroImage}
+										alt={post.data.title}
+										loading={index < 2 ? 'eager' : 'lazy'}
+										fetchpriority={isFeatured ? 'high' : undefined}
+										decoding="async"
+										width="800"
+										height="450"
+										class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+									/>
+								</a>
+							)}
+							<div class:list={["space-y-3 flex-1 flex flex-col", isFeatured ? "lg:w-1/2" : ""]}>
+								<div class="flex items-center gap-3 text-sm font-black text-primary">
+									<span class="px-3 py-1 bg-primary/10 rounded-full">مقال تعليمي</span>
+									<span class="text-muted-foreground">•</span>
+									<FormattedDate date={post.data.pubDate} />
+								</div>
+								<a href={`/blog/${post.slug}`}>
+									<h2 class:list={[
+										"font-cairo font-black tracking-tight transition-colors group-hover:text-primary",
+										isFeatured ? "text-2xl md:text-4xl leading-tight" : "text-xl md:text-2xl leading-snug line-clamp-2"
+									]}>
+										{post.data.title}
+									</h2>
+								</a>
+								<p class="text-muted-foreground text-base line-clamp-3 leading-relaxed font-bold">
+									{post.data.description}
+								</p>
+								<a
+									href={`/blog/${post.slug}`}
+									class="inline-flex items-center gap-2 font-black text-primary hover:underline group/link font-cairo text-base mt-auto pt-2"
+								>
+									اقرأ المزيد
+									<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="transition-transform group-hover/link:-translate-x-2 rotate-180" aria-hidden="true"><line x1="5" x2="19" y1="12" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+								</a>
+							</div>
+						</article>
+					);
+				})}
+			</div>
+		) : searchQuery ? (
+			<div class="py-20 text-center space-y-6">
+				<div class="text-6xl" aria-hidden="true">🔍</div>
+				<h2 class="text-2xl md:text-3xl font-black font-cairo">لا توجد مقالات مطابقة لبحثك "{searchQuery}"</h2>
+				<p class="text-muted-foreground font-bold">جرب البحث بكلمات أخرى أو تصفح أحدث المقالات التعليمية.</p>
+				<a href="/blog" class="inline-flex items-center justify-center px-8 h-14 rounded-full bg-primary text-white font-black font-cairo">عرض جميع المقالات</a>
+			</div>
+		) : null}
+
+		<!-- Empty container populated ONLY via JS when live client filter returns 0 results -->
+		<div id="noResults" aria-live="polite"></div>
+
+		<!-- SEO-Friendly Crawlable Pagination -->
+		{!searchQuery && totalPages > 1 && (
+			<nav aria-label="تصفح صفحات المقالات" class="mt-20 flex flex-wrap items-center justify-center gap-2 sm:gap-3 font-cairo">
+				{currentPage > 1 ? (
+					<a
+						href={pageHref(currentPage - 1)}
+						rel="prev"
+						class="px-5 h-12 inline-flex items-center justify-center rounded-2xl bg-card border-2 border-primary/15 text-foreground font-black hover:border-primary hover:text-primary transition-all"
+					>
+						→ السابق
+					</a>
+				) : (
+					<span class="px-5 h-12 inline-flex items-center justify-center rounded-2xl bg-muted/40 text-muted-foreground/50 font-black select-none">
+						→ السابق
+					</span>
+				)}
+
+				{pageNumbers.map((item) =>
+					item === 'ellipsis' ? (
+						<span class="px-2 text-muted-foreground font-black select-none">…</span>
+					) : item === currentPage ? (
+						<span
+							aria-current="page"
+							class="w-12 h-12 inline-flex items-center justify-center rounded-2xl bg-primary text-white font-black shadow-lg shadow-primary/25"
+						>
+							{item}
+						</span>
+					) : (
+						<a
+							href={pageHref(item)}
+							class="w-12 h-12 inline-flex items-center justify-center rounded-2xl bg-card border-2 border-primary/10 text-foreground font-black hover:border-primary hover:text-primary transition-all"
+						>
+							{item}
+						</a>
+					)
+				)}
+
+				{currentPage < totalPages ? (
+					<a
+						href={pageHref(currentPage + 1)}
+						rel="next"
+						class="px-5 h-12 inline-flex items-center justify-center rounded-2xl bg-card border-2 border-primary/15 text-foreground font-black hover:border-primary hover:text-primary transition-all"
+					>
+						التالي ←
+					</a>
+				) : (
+					<span class="px-5 h-12 inline-flex items-center justify-center rounded-2xl bg-muted/40 text-muted-foreground/50 font-black select-none">
+						التالي ←
+					</span>
+				)}
+			</nav>
+		)}
+	</div>
+</section>
+
+<script src="/scripts/blog-search.js" defer></script>

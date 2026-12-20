@@ -1,7 +1,7 @@
 ---
 let siteSettings = {
-  hero_title: Astro.locals.siteSettings?.hero_title || "مستقبلك يبدأ مع <br /><span class='text-gradient'>أفضل المعلمين</span>",
-  hero_subtitle: Astro.locals.siteSettings?.hero_subtitle || "دروس خصوصية تفاعلية بأسعار تنافسية تبدأ من <span class='text-primary font-black'>25 ريال</span> فقط للحصة. نضمن لك الفهم الكامل والتميز الدراسي.",
+  hero_title: Astro.locals.siteSettings?.hero_title || "دروس خصوصية أونلاين <br /><span class='text-gradient'>للمنهج السعودي</span>",
+  hero_subtitle: Astro.locals.siteSettings?.hero_subtitle || "تعلم مع نخبة المعلمين والمعلمات في جميع المواد والقدرات والتحصيلي بأسعار تبدأ من <span class='text-primary font-black'>25 ريال</span> للحصة. نضمن لك الفهم الكامل والتميز الدراسي.",
   hero_image: Astro.locals.siteSettings?.hero_image || "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&q=80&w=1000",
   whatsapp_number: Astro.locals.whatsapp
 };
@@ -70,7 +70,9 @@ let siteSettings = {
 				<div class="relative z-10 rounded-[4rem] overflow-hidden shadow-[0_50px_100px_rgba(59,130,246,0.2)] border-[12px] border-card transform lg:rotate-2 hover:rotate-0 transition-transform duration-700">
 					<img 
 						src={siteSettings.hero_image} 
-						alt="شرح رياضيات تفاعلي أونلاين وتأسيس لاختبارات القدرات والتحصيلي في السعودية" 
+						alt="شرح تفاعلي أونلاين للمنهج السعودي وتأسيس لاختبارات القدرات والتحصيلي في أكاديمية KSA" 
+						fetchpriority="high"
+						decoding="async"
 						class="w-full h-auto drop-shadow-2xl animate-float relative z-10"
 					/>
 					<!-- Overlay Gradient -->
