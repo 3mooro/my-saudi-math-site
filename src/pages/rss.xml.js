@@ -19,6 +19,7 @@ export async function GET(context) {
 		title: SITE_TITLE,
 		description: SITE_DESCRIPTION,
 		site: context.site,
+		trailingSlash: false,
 		items: posts.map((post) => ({
 			title: post.title,
 			description: getCleanDescription(post.slug, post.description),
