@@ -2,8 +2,38 @@
 import MainLayout from '../../layouts/MainLayout.astro';
 import CourseCard from '../../components/CourseCard.astro';
 import { getCollection } from 'astro:content';
+import { env } from 'cloudflare:workers';
 
-const courses = await getCollection('courses');
+let courses: any[] = [];
+try {
+	const db = env?.DB;
+	if (db) {
+		const { results } = await db.prepare('SELECT * FROM courses ORDER BY display_order ASC').all();
+		if (results && results.length > 0) {
+			courses = results.map((c: any) => ({
+				id: c.slug,
+				data: {
+					title: c.title,
+					instructor: c.instructor,
+					rating: c.rating,
+					image: c.image,
+					tag: c.tag,
+					level: c.level,
+					order: c.display_order ?? 0,
+					packages: c.packages ? JSON.parse(c.packages) : [],
+					syllabus: c.syllabus ? JSON.parse(c.syllabus) : [],
+					description: c.description || undefined,
+				},
+			}));
+		}
+	}
+} catch (e) {
+	console.error('D1 Fetch Error on /courses:', e);
+}
+
+if (courses.length === 0) {
+	courses = await getCollection('courses');
+}
 
 // Group courses by level
 const primaryCourses = courses.filter(c => c.data.level === 'primary').sort((a, b) => a.data.order - b.data.order);

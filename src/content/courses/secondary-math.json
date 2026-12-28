@@ -59,16 +59,6 @@
       ]
     },
     {
-      "name": "باقة 4 حصص",
-      "sessions": 4,
-      "pricePerSession": 35,
-      "totalPrice": 140,
-      "features": [
-        "شرح مفصل للمفاهيم",
-        "مراجعة وتطبيقات"
-      ]
-    },
-    {
       "name": "حصة طارئة",
       "sessions": 1,
       "pricePerSession": 50,
