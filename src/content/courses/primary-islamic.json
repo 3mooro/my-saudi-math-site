@@ -29,10 +29,21 @@
       ]
     },
     {
+      "name": "باقة مراجعة ليلة الامتحان",
+      "sessions": 3,
+      "pricePerSession": 33.3,
+      "totalPrice": 100,
+      "features": [
+        "3 ساعات مراجعة مكثفة",
+        "ملخص شامل لأهم الدروس",
+        "حل نماذج اختبارات متوقعة"
+      ]
+    },
+    {
       "name": "حصة طارئة",
       "sessions": 1,
-      "pricePerSession": 35,
-      "totalPrice": 35,
+      "pricePerSession": 40,
+      "totalPrice": 40,
       "isUrgent": true,
       "features": [
         "حل واجب عاجل"

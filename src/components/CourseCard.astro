@@ -55,17 +55,24 @@ const { title, instructor, rating, image, tag, id, description, packages = [] } 
 
 	<!-- Packages Comparison -->
 	<div class="grid grid-cols-1 gap-4 flex-grow">
-		{packages.map((pkg) => (
+		{packages.map((pkg) => {
+			const isExamNight = pkg.name?.includes('ليلة الامتحان');
+			return (
 			<div class:list={[
 				"relative p-6 rounded-[2rem] border-2 transition-all group/pkg",
 				pkg.isUrgent 
 					? "bg-secondary/5 border-secondary/20 hover:bg-secondary/10" 
-					: pkg.sessions === 8 
-						? "bg-primary/5 border-primary/20 hover:bg-primary/10" 
-						: "bg-muted/30 border-transparent hover:border-primary/10"
+					: isExamNight
+						? "bg-amber-500/5 border-amber-500/30 hover:bg-amber-500/10"
+						: pkg.sessions === 8 
+							? "bg-primary/5 border-primary/20 hover:bg-primary/10" 
+							: "bg-muted/30 border-transparent hover:border-primary/10"
 			]}>
 				{pkg.isUrgent && (
 					<span class="absolute -top-3 right-6 bg-secondary text-white text-[10px] font-black px-3 py-1 rounded-full shadow-lg">عاجل اليوم</span>
+				)}
+				{isExamNight && (
+					<span class="absolute -top-3 right-6 bg-amber-500 text-white text-[10px] font-black px-3 py-1 rounded-full shadow-lg">مراجعة مكثفة</span>
 				)}
 				{pkg.sessions === 8 && (
 					<span class="absolute -top-3 right-6 bg-primary text-white text-[10px] font-black px-3 py-1 rounded-full shadow-lg">الأكثر توفيراً</span>
@@ -74,11 +81,19 @@ const { title, instructor, rating, image, tag, id, description, packages = [] } 
 				<div class="flex items-center justify-between gap-4">
 					<div class="flex flex-col">
 						<span class="text-lg font-black font-cairo">{pkg.name}</span>
-						<span class="text-xs text-muted-foreground font-bold">{pkg.sessions} حصص تفاعلية (60 دقيقة)</span>
+						<span class="text-xs text-muted-foreground font-bold">
+							{isExamNight ? '3 ساعات مراجعة مكثفة' : `${pkg.sessions} حصص تفاعلية (60 دقيقة)`}
+						</span>
 					</div>
 					<div class="text-left">
 						<div class="text-2xl font-black text-foreground leading-none">{pkg.totalPrice} <span class="text-xs" data-currency-label>ر.س</span></div>
-						<div class="text-[10px] text-muted-foreground font-bold mt-1">({pkg.pricePerSession} <span data-currency-label>ر.س</span> / حصة)</div>
+						<div class="text-[10px] text-muted-foreground font-bold mt-1">
+							{isExamNight ? (
+								<span>3 ساعات كاملة</span>
+							) : (
+								<>({pkg.pricePerSession} <span data-currency-label>ر.س</span> / حصة)</>
+							)}
+						</div>
 					</div>
 				</div>
 
@@ -87,7 +102,7 @@ const { title, instructor, rating, image, tag, id, description, packages = [] } 
 						href={`https://wa.me/${Astro.locals.whatsapp}?text=${encodeURIComponent('مرحباً، أود الاشتراك في باقة: ' + pkg.name + ' لمادة ' + title)}`} 
 						class:list={[
 							"w-full h-12 flex items-center justify-center rounded-2xl font-black font-cairo text-sm transition-all shadow-md active:scale-95",
-							pkg.isUrgent ? "bg-secondary text-white hover:bg-secondary/90" : "bg-primary text-white hover:bg-primary/90"
+							pkg.isUrgent ? "bg-secondary text-white hover:bg-secondary/90" : isExamNight ? "bg-amber-500 text-white hover:bg-amber-600" : "bg-primary text-white hover:bg-primary/90"
 						]}
 						target="_blank"
 					>
@@ -95,7 +110,8 @@ const { title, instructor, rating, image, tag, id, description, packages = [] } 
 					</a>
 				</div>
 			</div>
-		))}
+			);
+		})}
 	</div>
 
 	<div class="mt-8 pt-6 border-t border-primary/5 text-center">

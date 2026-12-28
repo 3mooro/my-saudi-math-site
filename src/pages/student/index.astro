@@ -261,10 +261,17 @@ const success = Astro.url.searchParams.get('success');
                     </div>
                   </label>
                   <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer hover:bg-accent transition-colors">
+                    <input type="radio" name="package_name" value="باقة مراجعة ليلة الامتحان (3 ساعات)" required class="text-primary focus:ring-primary w-4 h-4" />
+                    <div>
+                      <span class="block font-bold">مراجعة ليلة الامتحان</span>
+                      <span class="block text-xs text-muted-foreground">3 ساعات مراجعة مكثفة</span>
+                    </div>
+                  </label>
+                  <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer hover:bg-accent transition-colors">
                     <input type="radio" name="package_name" value="حصة طارئة" required class="text-primary focus:ring-primary w-4 h-4" />
                     <div>
                       <span class="block font-bold">حصة طارئة</span>
-                      <span class="block text-xs text-muted-foreground">مراجعة ليلة الاختبار</span>
+                      <span class="block text-xs text-muted-foreground">حجز فوري لساعة واحدة</span>
                     </div>
                   </label>
                 </div>

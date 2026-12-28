@@ -19,6 +19,12 @@ let receipt: any = null;
 
 function resolveAmount(courseName: string, packageName: string) {
   const isQiyas = /قدرات|تحصيلي/.test(courseName);
+  if (packageName.includes('ليلة الامتحان')) {
+    let total = 150;
+    if (courseName.includes('ابتدائي')) total = 100;
+    else if (courseName.includes('متوسط')) total = 120;
+    return { sessions: 3, rate: Math.round((total / 3) * 10) / 10, total, isExamNight: true };
+  }
   let rate = 35;
   if (isQiyas) rate = 45;
   else if (courseName.includes('ابتدائي')) rate = 25;
@@ -29,12 +35,12 @@ function resolveAmount(courseName: string, packageName: string) {
   if (packageName.includes('طارئة')) {
     sessions = 1;
     if (!isQiyas) {
-      if (courseName.includes('ابتدائي')) rate = 35;
-      else if (courseName.includes('متوسط')) rate = 40;
-      else rate = 50;
+      if (courseName.includes('ابتدائي')) rate = 40;
+      else if (courseName.includes('متوسط')) rate = 45;
+      else rate = 55;
     }
   }
-  return { sessions, rate, total: sessions * rate };
+  return { sessions, rate, total: sessions * rate, isExamNight: false };
 }
 
 if (db && subId) {
@@ -95,7 +101,9 @@ const helpText = encodeURIComponent(`مرحباً، عندي مشكلة في ا�
             <div style="background:linear-gradient(135deg,rgba(0,117,90,.10),rgba(0,155,119,.06));border:1.5px dashed rgba(0,117,90,.45);border-radius:14px;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;">
               <div>
                 <div style="font-size:12.5px;color:#5b6f68;">إجمالي المبلغ المطلوب تحويله</div>
-                <div style="font-size:12px;color:#5b6f68;margin-top:2px;">{sub?.package_name} — {amount.sessions} حصص × {amount.rate} ر.س</div>
+                <div style="font-size:12px;color:#5b6f68;margin-top:2px;">
+                  {amount.isExamNight ? `${sub?.package_name} — 3 ساعات مكثفة` : `${sub?.package_name} — ${amount.sessions} حصص × ${amount.rate} ر.س`}
+                </div>
               </div>
               <div style="text-align:left;">
                 <span style="font-size:27px;font-weight:800;color:#00755a;">{amount.total}</span>

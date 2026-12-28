@@ -4,6 +4,11 @@ import { env } from 'cloudflare:workers';
 
 function resolveAmount(courseName: string, packageName: string): number {
   const isQiyas = /قدرات|تحصيلي/.test(courseName);
+  if (packageName.includes('ليلة الامتحان')) {
+    if (courseName.includes('ابتدائي')) return 100;
+    if (courseName.includes('متوسط')) return 120;
+    return 150;
+  }
   let rate = 35;
   if (isQiyas) rate = 45;
   else if (courseName.includes('ابتدائي')) rate = 25;
@@ -14,9 +19,9 @@ function resolveAmount(courseName: string, packageName: string): number {
   if (packageName.includes('طارئة')) {
     sessions = 1;
     if (!isQiyas) {
-      if (courseName.includes('ابتدائي')) rate = 35;
-      else if (courseName.includes('متوسط')) rate = 40;
-      else rate = 50;
+      if (courseName.includes('ابتدائي')) rate = 40;
+      else if (courseName.includes('متوسط')) rate = 45;
+      else rate = 55;
     }
   }
   return sessions * rate;

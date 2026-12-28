@@ -38,6 +38,17 @@
       "pricePerSession": 45,
       "sessions": 20,
       "totalPrice": 900
+    },
+    {
+      "name": "باقة مراجعة ليلة الامتحان",
+      "sessions": 3,
+      "pricePerSession": 50,
+      "totalPrice": 150,
+      "features": [
+        "3 ساعات مراجعة مكثفة",
+        "ملخص شامل لأهم الدروس",
+        "حل نماذج اختبارات متوقعة"
+      ]
     }
   ],
   "rating": 5,
