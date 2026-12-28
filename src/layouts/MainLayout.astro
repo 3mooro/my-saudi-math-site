@@ -157,7 +157,7 @@ const {
 					if (/^\/blog\/(?!page\/).+/.test(window.location.pathname)) return;
 					const target = e.target as HTMLElement;
 					const link = target.closest('a');
-					if (link && (link.href.includes('wa.me') || link.href.includes('whatsapp.com'))) {
+					if (link && (link.href.includes('wa.me') || link.href.includes('whatsapp.com')) && !link.href.includes('whatsapp.com/channel')) {
 						navigator.sendBeacon('/api/track-whatsapp');
 					}
 				});
@@ -170,7 +170,7 @@ const {
 				document.addEventListener('click', function (e) {
 					var t = e.target;
 					var a = t && t.closest ? t.closest('a[href*="wa.me"], a[href*="whatsapp.com"]') : null;
-					if (a && typeof window.gtag === 'function') {
+					if (a && a.href.indexOf('whatsapp.com/channel') === -1 && typeof window.gtag === 'function') {
 						try { window.gtag('event', 'whatsapp_click', { page_path: window.location.pathname }); } catch (err) {}
 					}
 				});
