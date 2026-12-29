@@ -145,14 +145,25 @@ const {
 					observer.observe(el);
 				});
 
+				// Internal/no-count flag: ?ksa_internal=1 persists in localStorage + cookie
+				let ksaNoCount = false;
+				try {
+					if (new URLSearchParams(window.location.search).get('ksa_internal') === '1') {
+						localStorage.setItem('ksa_no_count', '1');
+					}
+					ksaNoCount = localStorage.getItem('ksa_no_count') === '1' || document.cookie.indexOf('ksa_no_count=1') !== -1;
+					if (ksaNoCount) document.cookie = 'ksa_no_count=1; path=/; max-age=31536000; SameSite=Lax';
+				} catch (err) {}
+
 				// Track Global Visit (Once per session)
-				if (!sessionStorage.getItem('site_visited')) {
+				if (!ksaNoCount && !sessionStorage.getItem('site_visited')) {
 					navigator.sendBeacon('/api/track-visit');
 					sessionStorage.setItem('site_visited', 'true');
 				}
 
 				// Track WhatsApp Clicks via Event Delegation
 				document.addEventListener('click', (e) => {
+					if (ksaNoCount) return;
 					// صفحات المقالات لها مستمع خاص بها يرسل الـ slug (ونفس الطلب يزيد العدّاد العام)، فلا نرسل مرة ثانية هنا
 					if (/^\/blog\/(?!page\/).+/.test(window.location.pathname)) return;
 					const target = e.target as HTMLElement;
@@ -167,7 +178,12 @@ const {
 		<script is:inline>
 			// Currency preference (SAR default, AED for UAE visitors or manual toggle) + GA4 WhatsApp click tracking
 			(function () {
+				try {
+					if (new URLSearchParams(window.location.search).get('ksa_internal') === '1') localStorage.setItem('ksa_no_count', '1');
+					if (localStorage.getItem('ksa_no_count') === '1') document.cookie = 'ksa_no_count=1; path=/; max-age=31536000; SameSite=Lax';
+				} catch (err) {}
 				document.addEventListener('click', function (e) {
+					try { if (localStorage.getItem('ksa_no_count') === '1') return; } catch (err) {}
 					var t = e.target;
 					var a = t && t.closest ? t.closest('a[href*="wa.me"], a[href*="whatsapp.com"]') : null;
 					if (a && a.href.indexOf('whatsapp.com/channel') === -1 && typeof window.gtag === 'function') {

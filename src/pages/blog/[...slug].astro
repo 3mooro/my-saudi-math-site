@@ -5,6 +5,7 @@ import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import { LEGACY_REDIRECTS, getCleanDescription } from '../../lib/seo-overrides';
 import { env } from 'cloudflare:workers';
 import { marked } from 'marked';
+import { isNoCountRequest } from '../../lib/no-count';
 
 const { slug } = Astro.params;
 const db = env?.DB;
@@ -17,7 +18,11 @@ try {
     postRaw = await db.prepare('SELECT * FROM blog WHERE slug = ? COLLATE NOCASE').bind(slug).first();
     if (postRaw) {
       const viewCookieName = `viewed_article_${String(postRaw.slug).toLowerCase()}`;
-      if (!Astro.cookies.has(viewCookieName)) {
+      const noCount = isNoCountRequest(Astro.request);
+      if (Astro.url.searchParams.get('ksa_internal') === '1') {
+        Astro.cookies.set('ksa_no_count', '1', { path: '/', maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' });
+      }
+      if (!noCount && !Astro.cookies.has(viewCookieName)) {
         await db.prepare('UPDATE blog SET views = COALESCE(views, 0) + 1 WHERE slug = ? COLLATE NOCASE').bind(postRaw.slug).run();
         Astro.cookies.set(viewCookieName, 'true', {
           path: '/',
@@ -319,6 +324,7 @@ const whatsappText = encodeURIComponent(`مرحباً أكاديمية KSA، ق�
 		<!-- تتبع نقرات الواتساب: تسجيل المقال مصدر النقرة لعرضها في لوحة التحكم -->
 		<script define:vars={{ articleSlug: canonicalSlug }}>
 			document.addEventListener('click', function (e) {
+				try { if (localStorage.getItem('ksa_no_count') === '1' || document.cookie.indexOf('ksa_no_count=1') !== -1) return; } catch (err) {}
 				var t = e.target;
 				var a = t && t.closest ? t.closest('a[href*="wa.me"], a[href*="api.whatsapp.com"]') : null;
 				if (!a) return;

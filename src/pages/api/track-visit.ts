@@ -1,6 +1,10 @@
 import type { APIRoute } from 'astro';
+import { isNoCountRequest } from '../../lib/no-count';
 
 export const POST: APIRoute = async ({ request }) => {
+  if (isNoCountRequest(request)) {
+    return new Response(JSON.stringify({ success: true, skipped: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }
   try {
     const { env } = await import('cloudflare:workers');
     const db = env?.DB;

@@ -1,11 +1,13 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
+import { isNoCountRequest } from '../../lib/no-count';
 
 // يسجّل نقرة واتساب من أي صفحة في الموقع:
 // 1) يزيد دائماً العدّاد العام في site_stats (هو الرقم الظاهر في بطاقة «نقرات الواتساب» بالصفحة الرئيسية للوحة التحكم)
 // 2) إذا وصل slug مقال صالح في جسم الطلب (من صفحات المقالات) يسجّل النقرة أيضاً في whatsapp_clicks
 //    لعرض عدد النقرات لكل مقال في لوحة التحكم
 export const POST: APIRoute = async ({ request }) => {
+  if (isNoCountRequest(request)) return new Response(null, { status: 204 });
   try {
     const db = env.DB;
     if (db) {
